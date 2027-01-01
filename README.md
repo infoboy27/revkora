@@ -12,6 +12,7 @@ Original multiplayer drag-racing game with modular fictional vehicles, skill-bas
 - [Architecture](docs/ARCHITECTURE.md) — client, backend, data, security and testing.
 - [Roadmap](docs/ROADMAP.md) and [backlog](docs/BACKLOG.md) — milestones, dependencies and acceptance criteria.
 - [Art direction](docs/ART_DIRECTION.md), [asset pipeline](docs/ASSET_PIPELINE.md) and [generation prompts](PROMPTS.md).
+- [Brand guidelines](docs/BRAND_GUIDELINES.md) and [brand kit](assets/branding/README.md) — approved Shift Mark A, logo and icon exports.
 - [Canopy integration](docs/CANOPY.md) and [economy](docs/ECONOMY.md).
 - [Compliance and risk](docs/RISKS.md), [decision register](docs/DECISIONS.md), [contributing](CONTRIBUTING.md).
 - [GitHub Issues](https://github.com/infoboy27/revkora/issues) — work tracking.

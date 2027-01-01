@@ -1,0 +1,20 @@
+{
+  "brand": "REVKORA",
+  "version": "1.0",
+  "palette": {
+    "carbon": "#11151B",
+    "asphalt": "#202833",
+    "orange": "#F97316",
+    "ice": "#D6E4EF",
+    "green": "#2EBB83",
+    "red": "#E25D60"
+  },
+  "roles": {
+    "background": "carbon",
+    "surface": "asphalt",
+    "action": "orange",
+    "text": "ice",
+    "success": "green",
+    "error": "red"
+  }
+}
