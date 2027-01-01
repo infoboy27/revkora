@@ -2,7 +2,7 @@
 Mood: industrial, modern and nocturnal, performance culture, believable engineering. No recreation of competitor interfaces, branded car shapes, badges, tracks, artwork or music. Working title pending trademark clearance.
 
 ## Visual language
-Charcoal #11151B, asphalt #202833, warm orange #F97316, ice #D6E4EF, success #2EBB83, danger #E25D60. Text contrast ≥4.5:1 for normal UI; colors are not sole status signals. Use bold condensed headings, readable sans body (appropriately licensed); no logo/font locked yet. Combine flat clean instrument panels and realistic lighting, not noisy decorative interface. UI landscape, safe areas, scalable layouts, touch targets approx 44pt+.
+Charcoal #11151B, asphalt #202833, warm orange #F97316, ice #D6E4EF, success #2EBB83, danger #E25D60. Text contrast ≥4.5:1 for normal UI; colors are not sole status signals. Use bold condensed headings, readable sans body (appropriately licensed); Shift Mark A is approved for the creative direction; see [brand guidelines](BRAND_GUIDELINES.md) and [brand assets](../assets/branding/README.md). Inter is proposed for UI; trademark and release clearance remain pending. Combine flat clean instrument panels and realistic lighting, not noisy decorative interface. UI landscape, safe areas, scalable layouts, touch targets approx 44pt+.
 
 ## Original vehicles (working names, subject to clearance)
 Kairo C1: compact FWD hatch, upright wedge profile, distinct asymmetric grille absent badges, invented lamp signatures; neutral silver.
