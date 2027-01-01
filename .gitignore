@@ -1,0 +1,36 @@
+# Unity generated files
+**/[Ll]ibrary/
+**/[Tt]emp/
+**/[Oo]bj/
+**/[Ll]ogs/
+**/[Uu]ser[Ss]ettings/
+**/[Bb]uild/
+**/[Bb]uilds/
+**/.vs/
+*.csproj
+*.sln
+*.unitypackage
+# Backend and web
+node_modules/
+dist/
+coverage/
+bin/
+*.test
+# Secrets, keys, local state
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+*.jks
+**/secrets/
+**/wallets/
+**/private-keys/
+# Editor and OS
+.DS_Store
+Thumbs.db
+.idea/
+*.blend1
