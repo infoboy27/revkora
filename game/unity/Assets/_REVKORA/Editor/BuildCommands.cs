@@ -11,7 +11,8 @@ namespace Revkora.Editor
     /// <summary>Entry points for tools/windows/build.ps1. Development builds only; no signing material is used.</summary>
     public static class BuildCommands
     {
-        public static void Windows() => Build(BuildTarget.StandaloneWindows64, "Builds/Windows/REVKORA.exe");
+        public static void Windows() => Build(BuildTarget.StandaloneWindows64,
+            "Builds/" + (Environment.GetEnvironmentVariable("REVKORA_BUILD_DIR") ?? "Windows") + "/REVKORA.exe");
 
         public static void Android()
         {

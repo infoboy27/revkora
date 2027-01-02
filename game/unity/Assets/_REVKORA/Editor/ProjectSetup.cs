@@ -16,8 +16,8 @@ using UnityEngine.SceneManagement;
 namespace Revkora.Editor
 {
     /// <summary>
-    /// Reproducible project bootstrap. Creates missing assets and regenerates the provisional prefab and scenes.
-    /// Existing vehicle/tire balance assets are kept so tuning edits survive.
+    /// Reproducible project bootstrap. Run creates only what is missing and never touches existing scenes, prefab or
+    /// settings. Regenerate overwrites the three scenes, the Kairo prefab and project settings; balance assets are kept.
     /// </summary>
     public static class ProjectSetup
     {
@@ -39,21 +39,36 @@ namespace Revkora.Editor
             AssetDatabase.Refresh();
         }
 
-        [MenuItem("REVKORA/Setup Project")]
-        public static void Run()
+        [MenuItem("REVKORA/Setup Project (create missing)")]
+        public static void Run() => Setup(false);
+
+        [MenuItem("REVKORA/Regenerate Scenes and Prefab (overwrites)")]
+        public static void Regenerate()
+        {
+            if (!Application.isBatchMode && !EditorUtility.DisplayDialog("REVKORA",
+                "This overwrites the Boot, Garage and Strip scenes, the Kairo prefab and project settings.", "Overwrite", "Cancel")) return;
+            Setup(true);
+        }
+
+        private static bool Exists(string path) => File.Exists(path);
+
+        private static void Setup(bool overwrite)
         {
             ImportTextMeshPro();
             ConfigureSprites();
-            ConfigureRendering();
-            ConfigurePlayer();
-            var prefab = BuildCarPrefab();
+            if (overwrite || !Exists(Root + "Settings/URP_High.asset"))
+            {
+                ConfigureRendering();
+                ConfigurePlayer();
+            }
+            var prefab = overwrite || !Exists(CarPrefab) ? BuildCarPrefab() : AssetDatabase.LoadAssetAtPath<GameObject>(CarPrefab);
             CreateKairo(prefab);
             CreateSportTire();
             AssetDatabase.SaveAssets();
-            BuildBootScene();
-            BuildGarageScene();
-            BuildStripScene();
-            EditorBuildSettings.scenes = new[] { SceneNames.Boot, SceneNames.Garage, SceneNames.Strip }
+            if (overwrite || !Exists(ScenePath(SceneNames.Boot))) BuildBootScene();
+            if (overwrite || !Exists(ScenePath(SceneNames.Garage))) BuildGarageScene();
+            if (overwrite || !Exists(ScenePath(SceneNames.Strip))) BuildStripScene();
+            if (overwrite || EditorBuildSettings.scenes.Length == 0) EditorBuildSettings.scenes = new[] { SceneNames.Boot, SceneNames.Garage, SceneNames.Strip }
                 .Select(n => new EditorBuildSettingsScene(ScenePath(n), true)).ToArray();
             AssetDatabase.SaveAssets();
             Debug.Log("REVKORA_SETUP_OK");
@@ -208,6 +223,7 @@ namespace Revkora.Editor
                 k.stockTireGrip = 0.9f; k.slidingGripFactor = 0.8f; k.dragAreaM2 = 0.68f; k.rollingResistance = 0.013f;
                 return k;
             });
+            if (kairo.prefab != null && kairo.prefab == prefab) return;
             kairo.prefab = prefab;
             EditorUtility.SetDirty(kairo);
         }

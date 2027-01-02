@@ -1,6 +1,7 @@
 # Runs the Windows development build through garage, race, results and restart; saves screenshots.
+param([ValidatePattern('^[\w-]+$')][string]$Folder = 'Windows')
 . "$PSScriptRoot\common.ps1"
-$exe = Join-Path $Project 'Builds\Windows\REVKORA.exe'
+$exe = Join-Path $Project "Builds\$Folder\REVKORA.exe"
 if (-not (Test-Path $exe)) { throw 'Build first: tools/windows/build.ps1 -Target Windows' }
 $out = Join-Path $Artifacts 'smoke'
 New-Item -ItemType Directory -Force $out | Out-Null
