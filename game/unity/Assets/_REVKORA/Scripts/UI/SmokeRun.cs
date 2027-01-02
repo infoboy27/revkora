@@ -62,9 +62,27 @@ namespace Revkora.UI
             yield return new WaitForSecondsRealtime(3);
             yield return Shot("2-garage");
 
+            GameSession.TutorialRequested = true;
             yield return SceneManager.LoadSceneAsync(SceneNames.Strip);
             yield return null;
             var strip = FindFirstObjectByType<StripController>();
+            bool shiftNow = false;
+            strip.InputOverride = () => strip.Session.Phase == RacePhase.Running
+                ? (new DriveInput { Throttle = 1, ShiftUp = shiftNow }, false)
+                : (new DriveInput { Throttle = 0.28 }, true);
+            yield return new WaitForSecondsRealtime(0.3f);
+            yield return Shot("6-tutorial-revs");
+            limit = Time.realtimeSinceStartup + 15;
+            while (!strip.Guide.Holding && Time.realtimeSinceStartup < limit) yield return null;
+            double held = strip.Session.Simulation.DistanceM;
+            yield return Shot("7-tutorial-shift");
+            yield return new WaitForSecondsRealtime(0.5f);
+            bool tutorial = strip.Guide.Holding && held > 0 && strip.Session.Simulation.DistanceM == held;
+            shiftNow = true;
+            yield return new WaitForSecondsRealtime(0.3f);
+            tutorial &= strip.Guide.Step == TutorialStep.Drive && strip.Session.Simulation.DistanceM > held;
+            strip.SkipTutorial();
+            yield return null;
             strip.InputOverride = () => strip.Session.Phase == RacePhase.Running
                 ? (new DriveInput { Throttle = 1, ShiftUp = strip.Session.Simulation.EngineRpm >= 6500 }, false)
                 : (new DriveInput { Throttle = 0.28 }, true);
@@ -104,9 +122,9 @@ namespace Revkora.UI
             var rival = strip.RivalResult;
             strip.Restart();
             yield return null;
-            bool ok = result != null && _errors == 0 && strip.Session.Phase == RacePhase.Staging && GameSession.Garage.Credits >= 5100 && rival != null;
+            bool ok = tutorial && result != null && _errors == 0 && strip.Session.Phase == RacePhase.Staging && GameSession.Garage.Credits >= 5100 && rival != null;
             File.WriteAllText(Path.Combine(_dir, "result.txt"),
-                $"ok={ok} et={result?.ElapsedSeconds:0.000} trapKmh={result?.TrapSpeedMps * Units.MpsToKmh:0.0} errors={_errors} rivalEt={rival?.ElapsedSeconds:0.000} " +
+                $"ok={ok} tutorial={tutorial} et={result?.ElapsedSeconds:0.000} trapKmh={result?.TrapSpeedMps * Units.MpsToKmh:0.0} errors={_errors} rivalEt={rival?.ElapsedSeconds:0.000} " +
                 $"avgFps={fps:0} p95Ms={p95:0.0} framesOver25ms={late}/{frames.Count} cpuMs={cpu / Math.Max(1, timed):0.0} gpuMs={gpu / Math.Max(1, timed):0.0} {Screen.width}x{Screen.height} quality={QualitySettings.names[QualitySettings.GetQualityLevel()]} gpu={SystemInfo.graphicsDeviceName}");
             Application.Quit(ok ? 0 : 1);
         }

@@ -34,6 +34,28 @@ namespace Revkora.Core
             ["reward"] = ("+{0} GC", "+{0} GC"),
             ["staging_touch"] = ("Hold BRAKE and press low on THROTTLE (about 2,500 rpm). At green, release BRAKE and slide up.",
                 "Mantén FRENO y pisa ACELERAR por abajo (unas 2,500 rpm). En verde, suelta FRENO y sube el dedo."),
+            ["tutorial"] = ("Tutorial", "Tutorial"),
+            ["skip"] = ("Skip", "Saltar"),
+            ["tut_step"] = ("STEP {0} OF {1}", "PASO {0} DE {1}"),
+            ["tut_brake"] = ("Hold the BRAKE: Space key.", "Mantén el FRENO: tecla Espacio."),
+            ["tut_brake_touch"] = ("Hold BRAKE with your left thumb.", "Mantén FRENO con el pulgar izquierdo."),
+            ["tut_revs"] = ("Without releasing the brake, hold S until the bar stays in the green zone.",
+                "Sin soltar el freno, mantén S hasta que la barra se quede en la zona verde."),
+            ["tut_revs_touch"] = ("Without releasing the brake, press low on THROTTLE. Slide until the bar stays in the green zone.",
+                "Sin soltar el freno, pisa ACELERAR por abajo. Desliza el dedo hasta que la barra se quede en la zona verde."),
+            ["tut_countdown"] = ("Good. Keep holding the brake and wait for the green light.", "Bien. No sueltes el freno y espera la luz verde."),
+            ["tut_launch"] = ("GREEN! Release Space and hold W.", "¡VERDE! Suelta Espacio y mantén W."),
+            ["tut_launch_touch"] = ("GREEN! Release BRAKE and slide up on THROTTLE.", "¡VERDE! Suelta FRENO y sube el dedo en ACELERAR."),
+            ["tut_shift"] = ("Keep the throttle down. Near the red line you will shift up.", "Sigue acelerando. Cerca de la línea roja subirás de marcha."),
+            ["tut_hold"] = ("Now! Press E to shift up. The car waits for you this time.", "¡Ahora! Pulsa E para subir de marcha. Esta vez el coche te espera."),
+            ["tut_hold_touch"] = ("Now! Tap + to shift up. The car waits for you this time.", "¡Ahora! Toca + para subir de marcha. Esta vez el coche te espera."),
+            ["tut_drive"] = ("Well done. Shift up again near the red line, all the way to the finish.", "Muy bien. Vuelve a subir de marcha cerca de la línea roja, hasta la meta."),
+            ["tut_drive_auto"] = ("Well done. The gearbox shifts by itself: full throttle to the finish.", "Muy bien. La caja cambia sola: acelera a fondo hasta la meta."),
+            ["tut_done"] = ("TUTORIAL COMPLETE", "TUTORIAL COMPLETADO"),
+            ["tut_done_text"] = ("You are ready to race the rival.\nPractice runs save your best time and earn credits.",
+                "Ya puedes correr contra el rival.\nLas prácticas guardan tu mejor tiempo y dan créditos."),
+            ["tut_false"] = ("You released the brake before green.\nTry again: wait for the green light.", "Soltaste el freno antes del verde.\nPrueba otra vez: espera la luz verde."),
+            ["tut_race"] = ("RACE", "CORRER"),
             ["win"] = ("YOU WIN", "GANASTE"),
             ["lose"] = ("RIVAL WINS", "GANA EL RIVAL"),
             ["rival"] = ("Rival  {0}  (reaction {1})", "Rival  {0}  (reacción {1})"),
@@ -46,6 +68,7 @@ namespace Revkora.Core
         };
 
         public static string Get(string key) => Table.TryGetValue(key, out var v) ? (Spanish ? v.es : v.en) : key;
+        public static bool Has(string key) => Table.ContainsKey(key);
         public static string Get(string key, params object[] args) => string.Format(Get(key), args);
         public static string Time(double seconds) => seconds > 0 ? seconds.ToString("0.000") + " s" : "--";
         public static IEnumerable<KeyValuePair<string, (string en, string es)>> All => Table;

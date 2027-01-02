@@ -20,6 +20,8 @@ namespace Revkora.UI
     {
         /// <summary>Tests set this before loading a scene so they never touch the player's save.</summary>
         public static string SavePathOverride;
+        /// <summary>Set by the garage; the strip consumes it when it opens.</summary>
+        public static bool TutorialRequested;
         private static GarageService _garage;
 
         public static GarageService Garage
@@ -34,7 +36,11 @@ namespace Revkora.UI
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        public static void Reset() => _garage = null;
+        public static void Reset()
+        {
+            _garage = null;
+            TutorialRequested = false;
+        }
 
         public static VehicleSpec TunedSpec(VehicleDefinition vehicle, TireDefinition sportTire)
         {

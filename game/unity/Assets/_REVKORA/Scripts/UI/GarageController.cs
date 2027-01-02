@@ -16,7 +16,7 @@ namespace Revkora.UI
         [SerializeField] private Transform turntable;
         [SerializeField] private Sprite logo;
 
-        private TextMeshProUGUI _title, _credits, _best, _specs, _drive, _tire, _shift, _language, _volume, _race;
+        private TextMeshProUGUI _title, _credits, _best, _specs, _drive, _tire, _shift, _language, _volume, _race, _tutorial;
 
         private void Start()
         {
@@ -38,11 +38,20 @@ namespace Revkora.UI
             _shift = UiFactory.Button(panel, "Shift", new Rect(0.06f, 0.36f, 0.88f, 0.1f), ToggleShift);
             _language = UiFactory.Button(panel, "Language", new Rect(0.06f, 0.24f, 0.42f, 0.1f), ToggleLanguage);
             _volume = UiFactory.Button(panel, "Volume", new Rect(0.52f, 0.24f, 0.42f, 0.1f), CycleVolume);
-            _race = UiFactory.Button(panel, "Race", new Rect(0.06f, 0.04f, 0.88f, 0.16f), () => SceneManager.LoadScene(SceneNames.Strip), true);
+            _race = UiFactory.Button(panel, "Race", new Rect(0.06f, 0.04f, 0.56f, 0.16f),
+                () => OpenStrip(!GameSession.Garage.Data.tutorialDone && GameSession.Garage.Data.bestElapsedSeconds <= 0), true);
+            _tutorial = UiFactory.Button(panel, "Tutorial", new Rect(0.65f, 0.04f, 0.29f, 0.16f), () => OpenStrip(true));
             Refresh();
         }
 
         private void Update() => turntable.Rotate(0, 12f * Time.deltaTime, 0);
+
+        /// <summary>A player with no recorded run starts with the tutorial.</summary>
+        private static void OpenStrip(bool tutorial)
+        {
+            GameSession.TutorialRequested = tutorial;
+            SceneManager.LoadScene(SceneNames.Strip);
+        }
 
         private void StepDrive(int direction)
         {
@@ -94,6 +103,7 @@ namespace Revkora.UI
             _language.text = Strings.Get("language");
             _volume.text = Strings.Get("volume", Mathf.RoundToInt(g.Data.volume * 100));
             _race.text = Strings.Get("race");
+            _tutorial.text = Strings.Get("tutorial");
         }
     }
 }

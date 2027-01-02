@@ -37,14 +37,18 @@ namespace Revkora.UI
         private string _runId;
         private RacePhase _shownPhase = (RacePhase)(-1);
 
-        private TextMeshProUGUI _speed, _gear, _rpm, _timer, _message, _hint, _torque, _resultText, _resultTitle, _reward, _pauseLabel;
+        private TextMeshProUGUI _speed, _gear, _rpm, _timer, _message, _hint, _torque, _resultText, _resultTitle, _reward, _pauseLabel, _again, _tutorialStep, _tutorialText;
         private Image _rpmFill;
-        private GameObject _start, _touch, _results, _pause;
+        private GameObject _start, _touch, _results, _pause, _tutorial, _revBand;
+        private HoldButton _brakeButton, _throttleButton, _shiftButton;
+        private (TutorialStep step, bool holding)? _shownTutorial;
         private readonly Image[] _lights = new Image[RaceSession.CountdownLights + 1];
 
         public RaceSession Session { get; private set; }
         public bool Paused => _paused;
         public RaceResult RivalResult { get; private set; }
+        /// <summary>Null outside the tutorial.</summary>
+        public TutorialGuide Guide { get; private set; }
         /// <summary>Automated runs replace player input and the launch brake through this hook.</summary>
         public Func<(DriveInput drive, bool brake)> InputOverride { get; set; }
 
@@ -60,6 +64,10 @@ namespace Revkora.UI
             _audio = new GameObject("Car Audio", typeof(AudioSource)).AddComponent<CarAudio>();
             NewRun();
             BuildHud();
+            if (GameSession.TutorialRequested)
+                Guide = new TutorialGuide(vehicle.redlineRpm * 0.97, GameSession.Garage.Data.automaticShift);
+            GameSession.TutorialRequested = false;
+            _rivalAnchor.gameObject.SetActive(Guide == null);
             Present();
         }
 
@@ -67,7 +75,8 @@ namespace Revkora.UI
 
         public void BeginCountdown()
         {
-            if (_paused || Session.Phase != RacePhase.Staging) return;
+            // The tutorial starts the countdown itself once the car is staged.
+            if (Guide != null || _paused || Session.Phase != RacePhase.Staging) return;
             Session.StartCountdown();
             _rival.Session.StartCountdown();
         }
@@ -108,8 +117,29 @@ namespace Revkora.UI
         public void Restart()
         {
             SetPaused(false);
+            if (Guide != null && Session.Phase == RacePhase.Finished) EndTutorial();
+            Guide?.Restart();
             Session.Restart();
             NewRun();
+        }
+
+        /// <summary>Leaves the tutorial for a normal practice run. Skipping also counts as seen.</summary>
+        public void SkipTutorial()
+        {
+            if (Guide == null) return;
+            EndTutorial();
+            Restart();
+        }
+
+        private void EndTutorial()
+        {
+            Guide = null;
+            _rivalAnchor.gameObject.SetActive(true);
+            // Staging to staging is not a phase change, so force the HUD to refresh.
+            _shownPhase = (RacePhase)(-1);
+            if (GameSession.Garage.Data.tutorialDone) return;
+            GameSession.Garage.Data.tutorialDone = true;
+            GameSession.Garage.Save();
         }
 
         private void Update()
@@ -132,8 +162,10 @@ namespace Revkora.UI
                 _previousRivalDistance = _rival.Session.Simulation.DistanceM;
                 var (drive, brake) = ReadInput(lastTick - (ticks - 1 - i) * DragSimulation.TickSeconds);
                 _throttle = (float)drive.Throttle;
+                if (Guide != null && Guide.Holding && !drive.ShiftUp) continue;
                 Session.Tick(drive, brake);
-                _rival.Tick();
+                if (Guide != null) Guide.Observe(Session, brake);
+                else _rival.Tick();
             }
             Present();
         }
@@ -179,11 +211,36 @@ namespace Revkora.UI
             _lights[RaceSession.CountdownLights].color =
                 green ? Brand.Green : Session.Phase == RacePhase.FalseStart ? Brand.Red : Brand.Asphalt;
 
-            if (Session.Phase == RacePhase.Countdown)
+            if (Guide != null) PresentTutorial();
+            else if (Session.Phase == RacePhase.Countdown)
                 _message.text = Strings.Get("ready", RaceSession.CountdownLights + 1 - Session.LightsLit);
             else if (Session.Phase == RacePhase.Running)
                 _message.text = sim.DistanceM < 20 ? Strings.Get("go") : "";
             if (Session.Phase != _shownPhase) PhaseChanged();
+        }
+
+        private void PresentTutorial()
+        {
+            var now = (Guide.Step, Guide.Holding);
+            if (_shownTutorial == now) return;
+            _shownTutorial = now;
+            var step = Guide.Step;
+            string key = Guide.Holding ? "tut_hold" : step switch
+            {
+                TutorialStep.Brake => "tut_brake",
+                TutorialStep.Revs => "tut_revs",
+                TutorialStep.Countdown => "tut_countdown",
+                TutorialStep.Launch => "tut_launch",
+                TutorialStep.Shift => "tut_shift",
+                _ => GameSession.Garage.Data.automaticShift ? "tut_drive_auto" : "tut_drive"
+            };
+            if (Application.isMobilePlatform && Strings.Has(key + "_touch")) key += "_touch";
+            _tutorialText.text = Strings.Get(key);
+            _tutorialStep.text = Strings.Get("tut_step", Mathf.Min((int)step, (int)TutorialStep.Drive) + 1, (int)TutorialStep.Done);
+            _revBand.SetActive(step == TutorialStep.Revs);
+            _brakeButton.Highlight(step <= TutorialStep.Countdown);
+            _throttleButton.Highlight(step == TutorialStep.Revs || step == TutorialStep.Launch);
+            _shiftButton.Highlight(Guide.Holding);
         }
 
         private void PresentAudio(DragSimulation sim)
@@ -201,8 +258,16 @@ namespace Revkora.UI
         {
             _shownPhase = Session.Phase;
             bool ended = _shownPhase == RacePhase.Finished || _shownPhase == RacePhase.FalseStart;
-            _start.SetActive(_shownPhase == RacePhase.Staging);
-            _hint.gameObject.SetActive(_shownPhase == RacePhase.Staging || _shownPhase == RacePhase.Countdown);
+            _tutorial.SetActive(Guide != null && !ended);
+            if (Guide == null)
+            {
+                _shownTutorial = null;
+                _revBand.SetActive(false);
+                foreach (var b in new[] { _brakeButton, _throttleButton, _shiftButton }) b.Highlight(false);
+            }
+            _again.text = Strings.Get(Guide != null && _shownPhase == RacePhase.Finished ? "tut_race" : "restart");
+            _start.SetActive(Guide == null && _shownPhase == RacePhase.Staging);
+            _hint.gameObject.SetActive(Guide == null && (_shownPhase == RacePhase.Staging || _shownPhase == RacePhase.Countdown));
             _touch.SetActive(!ended);
             _results.SetActive(ended);
             if (_shownPhase == RacePhase.Staging || ended) _message.text = "";
@@ -212,9 +277,22 @@ namespace Revkora.UI
                 _audio.Synth.Beep(220);
                 _resultTitle.text = Strings.Get("false_start");
                 _resultTitle.color = Brand.Red;
-                _resultText.text = _reward.text = "";
+                _resultText.text = Guide != null ? Strings.Get("tut_false") : "";
+                _reward.text = "";
             }
             if (_shownPhase != RacePhase.Finished) return;
+
+            if (Guide != null)
+            {
+                // Assisted runs give no credits and set no record.
+                _resultTitle.text = Strings.Get("tut_done");
+                _resultTitle.color = Brand.Green;
+                _resultText.text = Strings.Get("tut_done_text");
+                _reward.text = "";
+                GameSession.Garage.Data.tutorialDone = true;
+                GameSession.Garage.Save();
+                return;
+            }
 
             var r = Session.Result;
             RivalResult = RivalDriver.Simulate(vehicle.ToSpec(), _rivalSeed);
@@ -240,6 +318,12 @@ namespace Revkora.UI
             var dash = UiFactory.Panel(ui, "Dash", new Rect(0.28f, 0.03f, 0.44f, 0.22f), Brand.Carbon).transform;
             var bar = UiFactory.Panel(dash, "RpmBar", new Rect(0.04f, 0.78f, 0.92f, 0.13f), Brand.Asphalt).transform;
             _rpmFill = UiFactory.Panel(bar, "Fill", new Rect(0, 0, 0, 1), Brand.Orange);
+            var band = Brand.Green;
+            band.a = 0.55f;
+            float limiter = vehicle.limiterRpm;
+            _revBand = UiFactory.Panel(bar, "RevBand", new Rect((float)TutorialGuide.MinStagingRpm / limiter, 0,
+                (float)(TutorialGuide.MaxStagingRpm - TutorialGuide.MinStagingRpm) / limiter, 1), band).gameObject;
+            _revBand.SetActive(false);
             UiFactory.Panel(bar, "Redline", new Rect(vehicle.redlineRpm / vehicle.limiterRpm, 0, 0.006f, 1), Brand.Red);
             _speed = UiFactory.Text(dash, "Speed", new Rect(0.04f, 0.1f, 0.36f, 0.62f), 84, Brand.Ice, style: FontStyles.Bold);
             _gear = UiFactory.Text(dash, "Gear", new Rect(0.42f, 0.1f, 0.14f, 0.62f), 96, Brand.Orange, TextAlignmentOptions.Center, FontStyles.Bold);
@@ -248,9 +332,9 @@ namespace Revkora.UI
             _torque = UiFactory.Text(dash, "Torque", new Rect(0.78f, 0.08f, 0.18f, 0.3f), 24, Brand.Ice, TextAlignmentOptions.MidlineRight);
 
             _touch = UiFactory.Child(ui, "Touch", new Rect(0, 0, 1, 1)).gameObject;
-            UiFactory.Hold(_touch.transform, "Brake", new Rect(0.02f, 0.04f, 0.12f, 0.2f), Strings.Get("brake"), (v, t) => _input.TouchBrake(v > 0, t));
-            UiFactory.Hold(_touch.transform, "Throttle", new Rect(0.86f, 0.04f, 0.12f, 0.36f), Strings.Get("throttle"), _input.TouchThrottle, true);
-            UiFactory.Hold(_touch.transform, "ShiftUp", new Rect(0.75f, 0.17f, 0.09f, 0.13f), "+", (v, t) => { if (v > 0) _input.Timeline.Shift(t, true); });
+            _brakeButton = UiFactory.Hold(_touch.transform, "Brake", new Rect(0.02f, 0.04f, 0.12f, 0.2f), Strings.Get("brake"), (v, t) => _input.TouchBrake(v > 0, t));
+            _throttleButton = UiFactory.Hold(_touch.transform, "Throttle", new Rect(0.86f, 0.04f, 0.12f, 0.36f), Strings.Get("throttle"), _input.TouchThrottle, true);
+            _shiftButton = UiFactory.Hold(_touch.transform, "ShiftUp", new Rect(0.75f, 0.17f, 0.09f, 0.13f), "+", (v, t) => { if (v > 0) _input.Timeline.Shift(t, true); });
             UiFactory.Hold(_touch.transform, "ShiftDown", new Rect(0.75f, 0.04f, 0.09f, 0.11f), "-", (v, t) => { if (v > 0) _input.Timeline.Shift(t, false); });
 
             var startLabel = UiFactory.Button(ui, "Start", new Rect(0.4f, 0.68f, 0.2f, 0.12f), BeginCountdown, true);
@@ -259,12 +343,17 @@ namespace Revkora.UI
             _hint = UiFactory.Text(ui, "Hint", new Rect(0.16f, 0.27f, 0.57f, 0.06f), 28, Brand.Ice, TextAlignmentOptions.Center);
             _hint.text = Strings.Get(Application.isMobilePlatform ? "staging_touch" : "staging");
 
+            _tutorial = UiFactory.Panel(ui, "Tutorial", new Rect(0.2f, 0.67f, 0.6f, 0.18f), Brand.Carbon).gameObject;
+            _tutorialStep = UiFactory.Text(_tutorial.transform, "Step", new Rect(0.03f, 0.68f, 0.6f, 0.26f), 28, Brand.Orange, style: FontStyles.Bold);
+            _tutorialText = UiFactory.Text(_tutorial.transform, "Text", new Rect(0.03f, 0.06f, 0.76f, 0.62f), 38, Brand.Ice);
+            UiFactory.Button(_tutorial.transform, "Skip", new Rect(0.82f, 0.18f, 0.155f, 0.64f), SkipTutorial).text = Strings.Get("skip");
+
             _results = UiFactory.Panel(ui, "Results", new Rect(0.3f, 0.28f, 0.4f, 0.56f), Brand.Carbon).gameObject;
             var t = _results.transform;
             _resultTitle = UiFactory.Text(t, "Title", new Rect(0.06f, 0.78f, 0.88f, 0.18f), 60, Brand.Green, TextAlignmentOptions.Center, FontStyles.Bold);
             _resultText = UiFactory.Text(t, "Values", new Rect(0.1f, 0.4f, 0.8f, 0.36f), 38, Brand.Ice);
             _reward = UiFactory.Text(t, "Reward", new Rect(0.1f, 0.28f, 0.8f, 0.1f), 34, Brand.Orange);
-            UiFactory.Button(t, "Again", new Rect(0.06f, 0.06f, 0.5f, 0.18f), Restart, true).text = Strings.Get("restart");
+            _again = UiFactory.Button(t, "Again", new Rect(0.06f, 0.06f, 0.5f, 0.18f), Restart, true);
             UiFactory.Button(t, "Back", new Rect(0.6f, 0.06f, 0.34f, 0.18f), () => SceneManager.LoadScene(SceneNames.Garage)).text = Strings.Get("back");
 
             _pause = UiFactory.Panel(ui, "Pause", new Rect(0.35f, 0.38f, 0.3f, 0.34f), Brand.Carbon).gameObject;

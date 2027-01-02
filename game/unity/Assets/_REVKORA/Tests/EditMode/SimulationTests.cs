@@ -299,6 +299,41 @@ namespace Revkora.Tests.EditMode
             Assert.IsTrue(RivalDriver.PlayerWins(new RaceResult { ElapsedSeconds = 17, ReactionSeconds = 0.1 }, new RaceResult { ElapsedSeconds = 16.9, ReactionSeconds = 0.4 }));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TutorialFollowsTheRunAndHoldsOnlyTheFirstManualShift(bool automatic)
+        {
+            var race = new RaceSession(_spec);
+            var guide = new TutorialGuide(6400, automatic);
+            void Tick(double throttle, bool brake, bool up = false)
+            {
+                race.Tick(new DriveInput { Throttle = throttle, ShiftUp = up }, brake);
+                guide.Observe(race, brake);
+            }
+
+            Tick(0, false);
+            Assert.AreEqual(TutorialStep.Brake, guide.Step);
+            for (int i = 0; i < 120; i++) Tick(1, true);
+            Assert.AreEqual(RacePhase.Staging, race.Phase, "too many revs must not start the countdown");
+            for (int i = 0; i < 20; i++) Tick(0.28, true);
+            Tick(0.28, false);
+            Assert.AreEqual(TutorialStep.Brake, guide.Step);
+            for (int i = 0; i < 300 && race.Phase == RacePhase.Staging; i++) Tick(0.28, true);
+            Assert.AreEqual(TutorialStep.Countdown, guide.Step);
+            while (race.Phase == RacePhase.Countdown) Tick(0.28, true);
+            Assert.AreEqual(TutorialStep.Launch, guide.Step);
+
+            int holds = 0;
+            for (int i = 0; i < 3600 && race.Phase == RacePhase.Running; i++)
+            {
+                if (guide.Holding) holds++;
+                Tick(1, false, guide.Holding || race.Simulation.EngineRpm >= 6500);
+            }
+            Assert.AreEqual(automatic ? 0 : 1, holds);
+            Assert.AreEqual(TutorialStep.Done, guide.Step);
+            Assert.IsFalse(guide.Holding);
+        }
+
         [Test]
         public void ReactionIsMeasuredSeparatelyFromElapsedTime()
         {

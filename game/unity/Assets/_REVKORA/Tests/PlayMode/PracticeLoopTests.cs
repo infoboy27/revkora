@@ -110,6 +110,79 @@ namespace Revkora.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator TutorialTeachesByTouchThenOpensANormalRun()
+        {
+            GameSession.TutorialRequested = true;
+            yield return SceneManager.LoadSceneAsync(SceneNames.Strip);
+            yield return null;
+            var strip = Object.FindFirstObjectByType<StripController>();
+            var sim = strip.Session.Simulation;
+            strip.BeginCountdown();
+            Assert.AreEqual(RacePhase.Staging, strip.Session.Phase);
+            Assert.IsNull(GameObject.Find("Start"));
+            Assert.IsNull(GameObject.Find("Rival Anchor"));
+
+            Touch("Brake", 1, true);
+            yield return Until(() => strip.Guide.Step == TutorialStep.Revs, 2);
+            Assert.NotNull(GameObject.Find("RevBand"));
+            Touch("Throttle", 2, true, 0.28f * HoldButton.FullTravelHeight);
+            yield return Until(() => strip.Session.Phase == RacePhase.Countdown, 5);
+            yield return Until(() => strip.Session.Phase == RacePhase.Running, 5);
+            if (strip.Paused) strip.SetPaused(false);
+            Touch("Throttle", 2, false);
+            Touch("Throttle", 2, true);
+            Touch("Brake", 1, false);
+            yield return Until(() => strip.Guide.Holding, 8);
+            double distance = sim.DistanceM, clock = strip.Session.ElapsedSeconds;
+            yield return new WaitForSecondsRealtime(0.3f);
+            Assert.AreEqual(distance, sim.DistanceM);
+            Assert.AreEqual(clock, strip.Session.ElapsedSeconds);
+            Touch("ShiftUp", 4, true);
+            Touch("ShiftUp", 4, false);
+            yield return Until(() => sim.Gear == 2 && strip.Guide.Step == TutorialStep.Drive, 2);
+
+            strip.InputOverride = () => (new DriveInput { Throttle = 1, ShiftUp = sim.EngineRpm >= 6500 }, false);
+            Time.timeScale = 8;
+            yield return Until(() => strip.Session.Phase == RacePhase.Finished, 20);
+            yield return null;
+            Time.timeScale = 1;
+            Assert.AreEqual(5000, GameSession.Garage.Credits);
+            Assert.AreEqual(0, GameSession.Garage.Data.bestElapsedSeconds);
+            Assert.IsTrue(GameSession.Garage.Data.tutorialDone);
+
+            strip.InputOverride = () => (new DriveInput(), true);
+            strip.Restart();
+            yield return null;
+            Assert.IsNull(strip.Guide);
+            Assert.IsNull(GameObject.Find("Tutorial"));
+            Assert.NotNull(GameObject.Find("Start"));
+            Assert.NotNull(GameObject.Find("Rival Anchor"));
+            strip.BeginCountdown();
+            Assert.AreEqual(RacePhase.Countdown, strip.Session.Phase);
+        }
+
+        [UnityTest]
+        public IEnumerator TutorialRepeatsAfterAFalseStartAndCanBeSkipped()
+        {
+            GameSession.TutorialRequested = true;
+            yield return SceneManager.LoadSceneAsync(SceneNames.Strip);
+            yield return null;
+            var strip = Object.FindFirstObjectByType<StripController>();
+            strip.InputOverride = () => (new DriveInput { Throttle = 0.28 }, strip.Session.Phase == RacePhase.Staging);
+            yield return Until(() => strip.Session.Phase == RacePhase.FalseStart, 5);
+            strip.InputOverride = () => (new DriveInput(), false);
+            strip.Restart();
+            yield return null;
+            Assert.AreEqual(TutorialStep.Brake, strip.Guide.Step);
+            Assert.NotNull(GameObject.Find("Tutorial"));
+            strip.SkipTutorial();
+            yield return null;
+            Assert.IsNull(GameObject.Find("Tutorial"));
+            Assert.NotNull(GameObject.Find("Start"));
+            Assert.IsTrue(GameSession.Garage.Data.tutorialDone);
+        }
+
+        [UnityTest]
         public IEnumerator FullRunFinishesRewardsAndRestarts()
         {
             yield return SceneManager.LoadSceneAsync(SceneNames.Strip);

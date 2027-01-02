@@ -19,6 +19,7 @@ namespace Revkora.Persistence
         public bool spanish = true;
         public double bestElapsedSeconds;
         public float volume = 0.7f;
+        public bool tutorialDone;
     }
 
     /// <summary>Local JSON save, replaced atomically where the platform allows, with a backup for recovery.</summary>

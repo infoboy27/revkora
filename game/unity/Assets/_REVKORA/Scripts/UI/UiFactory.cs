@@ -111,6 +111,13 @@ namespace Revkora.UI
         private readonly Dictionary<int, float> _pointers = new Dictionary<int, float>();
         private float _value;
 
+        public void Highlight(bool on)
+        {
+            var c = on ? Brand.Orange : Brand.Ice;
+            c.a = on ? 0.6f : 0.2f;
+            GetComponent<Image>().color = c;
+        }
+
         // Tracks each finger, so lifting one of two on the same pedal does not release it.
         public void OnPointerDown(PointerEventData e)
         {
