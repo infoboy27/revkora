@@ -79,6 +79,18 @@ Each script also renders the panorama that the car paint reflects. Extra light p
 Real-time shadows do not fall on unlit scenery; the contact shadow grounds the cars.
 The dyno screen plots the Kairo torque curve, copied in `build_garage.py`: update it when the balance asset changes.
 
+## Upgrades and dynamometer
+`ScriptableObjects/Resources/PartCatalog.asset` holds every part: seven slots, two levels each, at most one part per slot.
+`TuningSetup` applies them to the base vehicle: torque multipliers at 2,000 and 6,200 rpm, mass, shift time, efficiency and grip.
+The balance is provisional. Estimated times come from `PerformanceEstimate`, a real simulated run with a clean launch, so they always
+match the physics. All seven race parts take the Kairo from 16.57 s to 14.01 s (208 hp, 999 kg). The rival still drives a stock car.
+The dyno run sweeps the previewed setup; `DynoChart` draws the same curve in the menu and on the workshop monitor.
+
+## Gear change sound
+During a shift the synthesizer shuts the throttle, lets the revs glide to the next gear, adds lever knocks, exhaust crackle and, with a
+turbo, a blow-off; then torque returns with a short driveline shake. It is presentation only. The EditMode test writes
+`Logs/audio/shift.wav` for review.
+
 ## Touch controls
 `build_controls.py` renders the pedals and paddles. `UiFactory` loads them from `Art/UI/Resources/UI`. Height on the throttle still sets
 its travel; an orange fill shows it. A mouse has a single pointer, so a click latches the brake; half throttle or more on green
@@ -105,6 +117,9 @@ Measured 2027-01-02 on a BLU B130DL (Android 10, 32-bit, 2 GB, PowerVR GE8300), 
 
 "Before" Low already included the 60 fps target and the lighter LOD2. Do not touch the phone while `smoke-android.ps1` runs: a tap on GARAGE ends the run.
 Two-finger input cannot be injected over adb on this phone and needs a person.
+
+Ten-minute soak on the same phone (22 garage-and-race laps, 2027-01-02, before upgrades): no errors, 55.6-61.8 fps per lap, reserved
+memory flat at 201 MB, battery 34.2 to 38.3 °C while charging. Two laps had about 40 frames over 25 ms, so heat leaves little margin.
 
 ## Code layout
 `Revkora.Physics`, `Racing`, `Tuning`, `Economy` and `Blockchain` have no engine references. `Racing` advances in fixed 60 Hz

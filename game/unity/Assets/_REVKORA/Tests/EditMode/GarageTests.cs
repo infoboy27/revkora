@@ -8,6 +8,9 @@ using Revkora.Core;
 using Revkora.Economy;
 using Revkora.Garage;
 using Revkora.Persistence;
+using Revkora.Physics;
+using Revkora.Racing;
+using Revkora.Tuning;
 using Revkora.Vehicles;
 using UnityEditor;
 using UnityEngine;
@@ -26,24 +29,110 @@ namespace Revkora.Tests.EditMode
             foreach (var s in new[] { "", ".bak", ".tmp" }) File.Delete(_path + s);
         }
 
-        private GarageService Open() => new GarageService(new SaveStore(_path));
+        private GarageService Open() => new GarageService(new SaveStore(_path), Parts);
+        private static PartSpec[] Parts => PartCatalog.Default.parts;
+        private static PartSpec Part(UpgradeSlot slot, int level) => PartCatalog.Default.Find(slot, level);
 
         [Test]
         public void PurchaseTuningAndBestTimeSurviveReload()
         {
             var g = Open();
             Assert.AreEqual(5000, g.Credits);
-            Assert.IsTrue(g.TryBuyTire("sport", 600));
-            Assert.IsFalse(g.TryBuyTire("sport", 600));
+            Assert.IsTrue(g.TryBuy(Part(UpgradeSlot.Tires, 1)));
+            Assert.IsFalse(g.TryBuy(Part(UpgradeSlot.Tires, 1)));
             g.SetFinalDrive(1.1);
             Assert.IsTrue(g.RecordRun("a", 17));
             Assert.IsFalse(g.RecordRun("b", 18));
 
             g = Open();
             Assert.AreEqual(4600, g.Credits);
-            Assert.AreEqual("sport", g.Data.equippedTire);
+            Assert.AreEqual(1, g.Equipped(UpgradeSlot.Tires).level);
             Assert.AreEqual(1.1f, g.Data.finalDriveScale);
             Assert.AreEqual(17, g.Data.bestElapsedSeconds);
+        }
+
+        [Test]
+        public void OnePartPerSlotAndRemovedPartsStayOwned()
+        {
+            var g = Open();
+            g.TryBuy(Part(UpgradeSlot.Engine, 1));
+            g.TryBuy(Part(UpgradeSlot.Engine, 2));
+            Assert.AreEqual(2800, g.Credits);
+            Assert.AreEqual(2, g.Installed().Single().level);
+            g.Unequip(UpgradeSlot.Engine);
+            Assert.IsEmpty(Open().Installed());
+            Assert.IsTrue(g.Equip(Part(UpgradeSlot.Engine, 1)));
+            Assert.AreEqual(2800, g.Credits);
+        }
+
+        [Test]
+        public void SaveFromBeforeTheCatalogKeepsItsSportTires()
+        {
+            File.WriteAllText(_path, "{\"version\":1,\"ledger\":[{\"key\":\"starting-balance\",\"amount\":5000},{\"key\":\"buy:tire_sport\",\"amount\":-600}],\"ownedParts\":[\"tire_sport\"],\"equippedTire\":\"tire_sport\"}");
+            Open();
+            var g = Open();
+            Assert.AreEqual(4400, g.Credits);
+            Assert.AreEqual(UpgradeSlot.Tires, g.Installed().Single().slot);
+        }
+
+        [Test]
+        public void EveryUpgradeHelpsAndTheFullBuildIsMuchFaster()
+        {
+            Assert.AreEqual(Parts.Length, Parts.Select(p => p.id).Distinct().Count());
+            var stock = AssetDatabase.LoadAssetAtPath<VehicleDefinition>("Assets/_REVKORA/ScriptableObjects/KairoC1.asset").ToSpec();
+            double Et(params PartSpec[] parts) => PerformanceEstimate.Run(new TuningSetup { FinalDriveScale = 1, Parts = parts }.Apply(stock)).ElapsedSeconds;
+            double baseline = Et();
+            foreach (UpgradeSlot slot in Enum.GetValues(typeof(UpgradeSlot)))
+            {
+                double one = Et(Part(slot, 1)), two = Et(Part(slot, 2));
+                TestContext.WriteLine($"{slot}: {baseline:0.000} {one:0.000} {two:0.000}");
+                Assert.Less(one, baseline, slot + " 1");
+                Assert.Less(two, one, slot + " 2");
+            }
+            var full = Parts.Where(p => p.level == 2).ToArray();
+            var spec = new TuningSetup { FinalDriveScale = 1, Parts = full }.Apply(stock);
+            TestContext.WriteLine($"full: {Et(full):0.000} {spec.Torque.Peaks(900, 6600)} {spec.MassKg}");
+            Assert.That(Et(full), Is.InRange(13.0, 15.0));
+            Assert.That(spec.Torque.Peaks(900, 6600).hp, Is.InRange(190, 220));
+            Assert.Less(spec.Torque.Evaluate(2000), stock.Torque.Evaluate(2000) * 1.0, "the full build trades low torque for power");
+        }
+
+        /// <summary>Also writes Logs/audio/shift.wav, so the sound can be reviewed without playing.</summary>
+        [Test]
+        public void GearChangeGlidesAndCutsTheEngineNote()
+        {
+            const int rate = 48000;
+            var synth = new Revkora.Audio.EngineSynth(rate);
+            var all = new List<float>();
+            float[] Play(float rpm, float load, double seconds)
+            {
+                synth.Set(rpm, load, false, 1, 0.5f);
+                var block = new float[(int)(rate * seconds)];
+                synth.Render(block, 1);
+                all.AddRange(block);
+                return block;
+            }
+            double Loud(float[] x) => Math.Sqrt(x.Average(v => v * v));
+            foreach (var (from, to) in new[] { (6500, 3700), (6500, 4530), (6500, 5020) })
+            {
+                float[] pulling = null;
+                for (int rpm = to; rpm <= from; rpm += 50) pulling = Play(rpm, 1, 0.03);
+                synth.Shift(0.25f);
+                Play(to, 0, 0.05);
+                Assert.Greater(synth.HeardRpm, to + 0.3 * (from - to), "pitch must not jump");
+                Assert.Less(Loud(Play(to, 0, 0.1)), Loud(pulling), "the throttle is shut");
+                Play(to, 0, 0.1);
+                Assert.AreEqual(to, synth.HeardRpm, 0.1 * (from - to));
+            }
+            Play(5100, 1, 0.5);
+            Assert.IsTrue(all.All(v => !float.IsNaN(v) && Math.Abs(v) <= 1));
+            Directory.CreateDirectory("Logs/audio");
+            using var file = new BinaryWriter(File.Create("Logs/audio/shift.wav"));
+            file.Write(System.Text.Encoding.ASCII.GetBytes("RIFF")); file.Write(36 + all.Count * 2);
+            file.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt ")); file.Write(16); file.Write((short)1); file.Write((short)1);
+            file.Write(rate); file.Write(rate * 2); file.Write((short)2); file.Write((short)16);
+            file.Write(System.Text.Encoding.ASCII.GetBytes("data")); file.Write(all.Count * 2);
+            foreach (var v in all) file.Write((short)(v * 32000));
         }
 
         [Test]
@@ -60,8 +149,9 @@ namespace Revkora.Tests.EditMode
         public void UnaffordableOrUnownedPartsAreRefused()
         {
             var g = Open();
-            Assert.IsFalse(g.TryBuyTire("gold", 5001));
-            Assert.IsFalse(g.EquipTire("gold"));
+            var gold = new PartSpec { id = "gold", priceCredits = 5001 };
+            Assert.IsFalse(g.TryBuy(gold));
+            Assert.IsFalse(g.Equip(gold));
             Assert.AreEqual(5000, g.Credits);
         }
 

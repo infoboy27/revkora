@@ -111,6 +111,25 @@ namespace Revkora.UI
             yield return new WaitForSecondsRealtime(3);
             yield return Shot("2-garage");
 
+            var garage = FindFirstObjectByType<GarageController>();
+            garage.ShowUpgrades(true);
+            garage.Upgrades.Select(Tuning.UpgradeSlot.Turbo);
+            garage.Upgrades.Preview(2);
+            yield return new WaitForSecondsRealtime(0.3f);
+            yield return Shot("8-upgrades");
+            garage.Upgrades.Apply();
+            bool upgrades = GameSession.Garage.Equipped(Tuning.UpgradeSlot.Turbo)?.level == 2 && GameSession.Garage.Credits == 2600;
+            garage.Upgrades.StartPull();
+            yield return new WaitForSecondsRealtime(3.4f);
+            upgrades &= garage.Upgrades.Pulling;
+            yield return Shot("9-dyno");
+            yield return new WaitForSecondsRealtime(3);
+            upgrades &= !garage.Upgrades.Pulling;
+            // The timed race below runs the stock car, so its result stays comparable between builds.
+            garage.Upgrades.Preview(0);
+            garage.Upgrades.Apply();
+            long credits = GameSession.Garage.Credits;
+
             GameSession.TutorialRequested = true;
             yield return SceneManager.LoadSceneAsync(SceneNames.Strip);
             yield return null;
@@ -171,9 +190,9 @@ namespace Revkora.UI
             var rival = strip.RivalResult;
             strip.Restart();
             yield return null;
-            bool ok = tutorial && result != null && _errors == 0 && strip.Session.Phase == RacePhase.Staging && GameSession.Garage.Credits >= 5100 && rival != null;
+            bool ok = tutorial && upgrades && result != null && _errors == 0 && strip.Session.Phase == RacePhase.Staging && GameSession.Garage.Credits >= credits + 100 && rival != null;
             File.WriteAllText(Path.Combine(_dir, "result.txt"),
-                $"ok={ok} tutorial={tutorial} et={result?.ElapsedSeconds:0.000} trapKmh={result?.TrapSpeedMps * Units.MpsToKmh:0.0} errors={_errors} rivalEt={rival?.ElapsedSeconds:0.000} " +
+                $"ok={ok} tutorial={tutorial} upgrades={upgrades} et={result?.ElapsedSeconds:0.000} trapKmh={result?.TrapSpeedMps * Units.MpsToKmh:0.0} errors={_errors} rivalEt={rival?.ElapsedSeconds:0.000} " +
                 $"avgFps={fps:0} p95Ms={p95:0.0} framesOver25ms={late}/{frames.Count} cpuMs={cpu / Math.Max(1, timed):0.0} gpuMs={gpu / Math.Max(1, timed):0.0} {Screen.width}x{Screen.height} quality={QualitySettings.names[QualitySettings.GetQualityLevel()]} gpu={SystemInfo.graphicsDeviceName}");
             Application.Quit(ok ? 0 : 1);
         }

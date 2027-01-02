@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Revkora.Economy;
 using Revkora.Persistence;
 using Revkora.Tuning;
@@ -20,7 +21,7 @@ namespace Revkora.Garage
         public void Grant(string partId) { if (!Owns(partId)) _data.ownedParts.Add(partId); }
     }
 
-    /// <summary>Local sandbox garage: credits, one tire upgrade, final drive and best time.</summary>
+    /// <summary>Local sandbox garage: credits, upgrades, final drive and best time.</summary>
     public sealed class GarageService
     {
         public const long StartingCredits = 5000;
@@ -30,13 +31,21 @@ namespace Revkora.Garage
         private readonly SaveStore _store;
         private readonly CreditsLedger _ledger;
         private readonly IPartInventory _inventory;
+        private readonly IReadOnlyList<PartSpec> _catalog;
 
-        public GarageService(SaveStore store, Func<SaveData, IPartInventory> inventory = null)
+        public GarageService(SaveStore store, IReadOnlyList<PartSpec> catalog, Func<SaveData, IPartInventory> inventory = null)
         {
             _store = store;
+            _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
             Data = store.Load();
             _ledger = new CreditsLedger(Data.ledger);
             _inventory = inventory != null ? inventory(Data) : new LocalPartInventory(Data);
+            if (!string.IsNullOrEmpty(Data.equippedTire))
+            {
+                Data.equippedParts.Add(Data.equippedTire);
+                Data.equippedTire = "";
+                Save();
+            }
             if (_ledger.TryApply("starting-balance", StartingCredits, "sandbox start")) Save();
         }
 
@@ -44,23 +53,49 @@ namespace Revkora.Garage
         public long Credits => _ledger.Balance;
         public bool Owns(string partId) => _inventory.Owns(partId);
 
-        public bool TryBuyTire(string partId, long price)
+        /// <summary>The installed part, or null for the stock component.</summary>
+        public PartSpec Equipped(UpgradeSlot slot)
         {
-            if (price < 0) throw new ArgumentOutOfRangeException(nameof(price));
-            if (Owns(partId) || !_ledger.TryApply("buy:" + partId, -price, "part purchase")) return false;
-            _inventory.Grant(partId);
-            Data.equippedTire = partId;
+            foreach (var p in _catalog) if (p.slot == slot && Data.equippedParts.Contains(p.id)) return p;
+            return null;
+        }
+
+        public List<PartSpec> Installed()
+        {
+            var parts = new List<PartSpec>();
+            foreach (UpgradeSlot slot in Enum.GetValues(typeof(UpgradeSlot)))
+                if (Equipped(slot) is { } part) parts.Add(part);
+            return parts;
+        }
+
+        /// <summary>Buys and installs. Each part is paid once, even if the call repeats.</summary>
+        public bool TryBuy(PartSpec part)
+        {
+            if (part.priceCredits < 0) throw new ArgumentOutOfRangeException(nameof(part));
+            if (Owns(part.id) || !_ledger.TryApply("buy:" + part.id, -part.priceCredits, "part purchase")) return false;
+            _inventory.Grant(part.id);
+            return Equip(part);
+        }
+
+        public bool Equip(PartSpec part)
+        {
+            if (!Owns(part.id)) return false;
+            Remove(part.slot);
+            Data.equippedParts.Add(part.id);
             Save();
             return true;
         }
 
-        /// <summary>Empty id equips the stock tire.</summary>
-        public bool EquipTire(string partId)
+        /// <summary>Back to the stock component. The part stays owned.</summary>
+        public void Unequip(UpgradeSlot slot)
         {
-            if (!string.IsNullOrEmpty(partId) && !Owns(partId)) return false;
-            Data.equippedTire = partId ?? "";
+            Remove(slot);
             Save();
-            return true;
+        }
+
+        private void Remove(UpgradeSlot slot)
+        {
+            foreach (var p in _catalog) if (p.slot == slot) Data.equippedParts.Remove(p.id);
         }
 
         public void SetFinalDrive(double scale)

@@ -19,7 +19,6 @@ namespace Revkora.UI
         private const float LaunchThrottle = 0.5f, StallHintSeconds = 0.8f;
 
         [SerializeField] private VehicleDefinition vehicle;
-        [SerializeField] private TireDefinition sportTire;
         [SerializeField] private Transform carAnchor;
         [SerializeField] private Camera raceCamera;
         [SerializeField] private Vector3 cameraOffset = new Vector3(5.2f, 2.1f, -6.5f);
@@ -29,7 +28,7 @@ namespace Revkora.UI
         private readonly FixedTickClock _clock = new FixedTickClock();
         private double _previousDistance, _previousRivalDistance;
         private bool _paused;
-        private float _throttle, _stalledSeconds;
+        private float _throttle, _stalledSeconds, _shiftSeconds, _boost;
         private bool _brake;
         private int _shownLights, _shownGear = 1, _rivalSeed;
         private RivalDriver _rival;
@@ -56,7 +55,10 @@ namespace Revkora.UI
 
         private void Start()
         {
-            Session = new RaceSession(GameSession.TunedSpec(vehicle, sportTire));
+            var spec = GameSession.TunedSpec(vehicle);
+            _shiftSeconds = (float)spec.ShiftDelaySeconds;
+            _boost = GameSession.Boost;
+            Session = new RaceSession(spec);
             _input = new DriverInput();
             _visual = Instantiate(vehicle.prefab, carAnchor, false).GetComponent<VehicleVisual>();
             _rivalAnchor = new GameObject("Rival Anchor").transform;
@@ -269,10 +271,10 @@ namespace Revkora.UI
         {
             bool ended = Session.Phase == RacePhase.Finished || Session.Phase == RacePhase.FalseStart;
             _audio.Synth.Set(ended ? vehicle.idleRpm : (float)sim.EngineRpm, ended || sim.IsShifting ? 0 : _throttle,
-                !ended && sim.WheelSpin, _paused ? 0 : GameSession.Garage.Data.volume);
+                !ended && sim.WheelSpin, _paused ? 0 : GameSession.Garage.Data.volume, _boost);
             if (Session.LightsLit > _shownLights) _audio.Synth.Beep(660);
             _shownLights = Session.LightsLit;
-            if (sim.Gear != _shownGear && Session.Phase == RacePhase.Running) _audio.Synth.Shift();
+            if (sim.Gear != _shownGear && Session.Phase == RacePhase.Running) _audio.Synth.Shift(_shiftSeconds);
             _shownGear = sim.Gear;
         }
 

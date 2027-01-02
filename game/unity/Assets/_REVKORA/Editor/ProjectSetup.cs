@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using Revkora.Core;
+using Revkora.Tuning;
 using Revkora.UI;
 using Revkora.Vehicles;
 using UnityEditor;
@@ -60,7 +61,7 @@ namespace Revkora.Editor
             if (overwrite || PlayerSettings.productName != "REVKORA") ConfigurePlayer();
             var prefab = overwrite || !Exists(CarPrefab) ? BuildCarPrefab() : AssetDatabase.LoadAssetAtPath<GameObject>(CarPrefab);
             CreateKairo(prefab);
-            CreateSportTire();
+            CreatePartCatalog();
             AssetDatabase.SaveAssets();
             if (overwrite || !Exists(ScenePath(SceneNames.Boot))) BuildBootScene();
             ImportControls();
@@ -74,7 +75,6 @@ namespace Revkora.Editor
 
         // Opening a scene unloads unreferenced assets, so scene builders load these after NewScene.
         private static VehicleDefinition Kairo => AssetDatabase.LoadAssetAtPath<VehicleDefinition>(Root + "ScriptableObjects/KairoC1.asset");
-        private static TireDefinition SportTire => AssetDatabase.LoadAssetAtPath<TireDefinition>(Root + "ScriptableObjects/TireSport.asset");
         private static Sprite Logo => AssetDatabase.LoadAssetAtPath<Sprite>(Root + "Branding/revkora-logo-primary-2500.png");
 
         private static string ScenePath(string name) => Root + "Scenes/" + name + ".unity";
@@ -372,12 +372,31 @@ namespace Revkora.Editor
         private static VehicleDefinition.TorquePoint P(float rpm, float torque) =>
             new VehicleDefinition.TorquePoint { rpm = rpm, torqueNm = torque };
 
-        private static TireDefinition CreateSportTire() => LoadOrCreate(Root + "ScriptableObjects/TireSport.asset", () =>
+        /// <summary>Provisional balance. Every part has a job: turbos lose low torque, traction limits power.</summary>
+        private static void CreatePartCatalog()
         {
-            var t = ScriptableObject.CreateInstance<TireDefinition>();
-            t.id = "tire_sport"; t.grip = 1.05f; t.priceCredits = 600;
-            return t;
-        });
+            Directory.CreateDirectory(Root + "ScriptableObjects/Resources");
+            LoadOrCreate(Root + "ScriptableObjects/Resources/PartCatalog.asset", () =>
+            {
+                var c = ScriptableObject.CreateInstance<PartCatalog>();
+                PartSpec Part(UpgradeSlot slot, int level, int price, string id = null) => new PartSpec
+                    { id = id ?? $"{slot.ToString().ToLowerInvariant()}_{level}", slot = slot, level = level, priceCredits = price };
+                PartSpec Torque(PartSpec p, float low, float high, float mass = 0) { p.torqueLow = low; p.torqueHigh = high; p.massKg = mass; return p; }
+                PartSpec Gearbox(PartSpec p, float delay, float efficiency) { p.shiftDelayScale = delay; p.efficiencyBonus = efficiency; return p; }
+                PartSpec Tire(PartSpec p, float grip) { p.tireGrip = grip; return p; }
+                c.parts = new[]
+                {
+                    Torque(Part(UpgradeSlot.Engine, 1, 700), 1.04f, 1.05f), Torque(Part(UpgradeSlot.Engine, 2, 1500), 1.09f, 1.11f),
+                    Torque(Part(UpgradeSlot.Intake, 1, 250), 1, 1.04f), Torque(Part(UpgradeSlot.Intake, 2, 550), 1, 1.07f),
+                    Torque(Part(UpgradeSlot.Exhaust, 1, 300), 0.99f, 1.05f, -4), Torque(Part(UpgradeSlot.Exhaust, 2, 650), 0.97f, 1.09f, -9),
+                    Torque(Part(UpgradeSlot.Turbo, 1, 1200), 0.97f, 1.18f, 12), Torque(Part(UpgradeSlot.Turbo, 2, 2400), 0.92f, 1.34f, 18),
+                    Gearbox(Part(UpgradeSlot.Transmission, 1, 500), 0.72f, 0.01f), Gearbox(Part(UpgradeSlot.Transmission, 2, 1100), 0.48f, 0.02f),
+                    Torque(Part(UpgradeSlot.Weight, 1, 400), 1, 1, -40), Torque(Part(UpgradeSlot.Weight, 2, 900), 1, 1, -90),
+                    Tire(Part(UpgradeSlot.Tires, 1, 600, "tire_sport"), 1.05f), Tire(Part(UpgradeSlot.Tires, 2, 1100), 1.2f)
+                };
+                return c;
+            });
+        }
 
         private static Scene NewScene(Color background, Vector3 cameraPosition, Vector3 lookAt, out Camera camera)
         {
@@ -479,7 +498,7 @@ namespace Revkora.Editor
             var turntable = new GameObject("Turntable").transform;
             turntable.rotation = Quaternion.Euler(0, 35, 0);
             Wire(new GameObject("Garage").AddComponent<GarageController>(),
-                ("vehicle", Kairo), ("sportTire", SportTire), ("turntable", turntable), ("logo", Logo));
+                ("vehicle", Kairo), ("turntable", turntable), ("logo", Logo));
             EditorSceneManager.SaveScene(scene, ScenePath(SceneNames.Garage));
         }
 
@@ -620,7 +639,7 @@ namespace Revkora.Editor
             var car = new GameObject("Car Anchor").transform;
             car.position = new Vector3(2.4f, 0, 0);
             Wire(new GameObject("Strip Controller").AddComponent<StripController>(),
-                ("vehicle", Kairo), ("sportTire", SportTire), ("carAnchor", car), ("raceCamera", camera));
+                ("vehicle", Kairo), ("carAnchor", car), ("raceCamera", camera));
             EditorSceneManager.SaveScene(scene, ScenePath(SceneNames.Strip));
         }
     }

@@ -33,6 +33,26 @@ namespace Revkora.Physics
             return _torque[_torque.Length - 1];
         }
 
+        /// <summary>New curve with each point multiplied by factor(rpm).</summary>
+        public TorqueCurve Scale(Func<double, double> factor)
+        {
+            var torque = new double[_torque.Length];
+            for (int i = 0; i < torque.Length; i++) torque[i] = _torque[i] * factor(_rpm[i]);
+            return new TorqueCurve(_rpm, torque);
+        }
+
+        /// <summary>Highest power and torque between two engine speeds.</summary>
+        public (double hp, double nm) Peaks(double fromRpm, double toRpm)
+        {
+            double hp = 0, nm = 0;
+            for (double rpm = fromRpm; rpm <= toRpm; rpm += 10)
+            {
+                hp = Math.Max(hp, PowerHp(rpm));
+                nm = Math.Max(nm, Evaluate(rpm));
+            }
+            return (hp, nm);
+        }
+
         public double PowerHp(double rpm) => Evaluate(rpm) * rpm * Units.RpmToRadPerSec / Units.WattsPerHp;
     }
 

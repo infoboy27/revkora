@@ -52,6 +52,41 @@ namespace Revkora.Tests.PlayMode
             Assert.NotNull(GameObject.Find("GarageUI"));
         }
 
+        [UnityTest]
+        public IEnumerator UpgradesPreviewBuyInstallAndRunTheDyno()
+        {
+            yield return SceneManager.LoadSceneAsync(SceneNames.Garage);
+            yield return null;
+            void Click(string name) => GameObject.Find(name).GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            bool Enabled(string name) => GameObject.Find(name).GetComponent<UnityEngine.UI.Button>().interactable;
+            Click("OpenUpgrades");
+            Assert.IsNull(GameObject.Find("Race"));
+            Click("SlotTurbo");
+            Assert.IsFalse(Enabled("Action"), "stock is already installed");
+            Click("Level2");
+            Assert.AreEqual(5000, GameSession.Garage.Credits, "a preview is free");
+            Click("Action");
+            Assert.AreEqual(2600, GameSession.Garage.Credits);
+            Click("SlotEngine");
+            Click("Level2");
+            Click("Action");
+            Click("SlotWeight");
+            Click("Level2");
+            Click("Action");
+            Click("SlotTransmission");
+            Click("Level2");
+            Assert.IsFalse(Enabled("Action"), "not enough credits");
+            Click("Dyno");
+            var panel = Object.FindFirstObjectByType<UpgradePanel>();
+            Assert.IsTrue(panel.Pulling);
+            Time.timeScale = 8;
+            yield return Until(() => !panel.Pulling, 5);
+            Time.timeScale = 1;
+            Click("CloseUpgrades");
+            Assert.NotNull(GameObject.Find("Race"));
+            StringAssert.Contains("1008 kg", GameObject.Find("Specs").GetComponent<TMPro.TextMeshProUGUI>().text);
+        }
+
         private static void Touch(string button, int finger, bool down, float height = 0.9f)
         {
             var go = GameObject.Find(button);

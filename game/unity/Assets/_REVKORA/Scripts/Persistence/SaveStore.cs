@@ -13,6 +13,8 @@ namespace Revkora.Persistence
         public int version = CurrentVersion;
         public List<LedgerEntry> ledger = new List<LedgerEntry>();
         public List<string> ownedParts = new List<string>();
+        public List<string> equippedParts = new List<string>();
+        /// <summary>Saves made before the part catalog; moved to equippedParts when loaded.</summary>
         public string equippedTire = "";
         public float finalDriveScale = 1f;
         public bool automaticShift;

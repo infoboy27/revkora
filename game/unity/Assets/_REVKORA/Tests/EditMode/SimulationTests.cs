@@ -133,7 +133,7 @@ namespace Revkora.Tests.EditMode
         public void MoreGripAndBetterShiftsImproveTheTime()
         {
             double stock = Run(_spec).Result.ElapsedSeconds;
-            double grip = Run(new TuningSetup { FinalDriveScale = 1, TireGrip = 1.1 }.Apply(_spec)).Result.ElapsedSeconds;
+            double grip = Run(new TuningSetup { FinalDriveScale = 1, Parts = new[] { new PartSpec { tireGrip = 1.1f } } }.Apply(_spec)).Result.ElapsedSeconds;
             Assert.Less(grip, stock);
             Assert.Less(stock, Run(_spec, 4000).Result.ElapsedSeconds);
         }

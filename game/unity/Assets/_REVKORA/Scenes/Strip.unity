@@ -3110,7 +3110,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Revkora.UI::Revkora.UI.StripController
   vehicle: {fileID: 11400000, guid: fe01ff77077ada54bafc425a0948298e, type: 2}
-  sportTire: {fileID: 11400000, guid: 6b5ac639aaaf858469bf0a3fff9c8e3b, type: 2}
   carAnchor: {fileID: 983162432}
   raceCamera: {fileID: 904346052}
   cameraOffset: {x: 5.2, y: 2.1, z: -6.5}

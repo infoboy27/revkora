@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Revkora.Core;
 using Revkora.Garage;
 using Revkora.Persistence;
@@ -29,7 +30,7 @@ namespace Revkora.UI
             get
             {
                 if (_garage != null) return _garage;
-                _garage = new GarageService(new SaveStore(SavePathOverride ?? SaveStore.DefaultPath));
+                _garage = new GarageService(new SaveStore(SavePathOverride ?? SaveStore.DefaultPath), PartCatalog.Default.parts);
                 Strings.Spanish = _garage.Data.spanish;
                 return _garage;
             }
@@ -42,14 +43,12 @@ namespace Revkora.UI
             TutorialRequested = false;
         }
 
-        public static VehicleSpec TunedSpec(VehicleDefinition vehicle, TireDefinition sportTire)
-        {
-            var setup = new TuningSetup
-            {
-                FinalDriveScale = Garage.Data.finalDriveScale,
-                TireGrip = Garage.Data.equippedTire == sportTire.id ? sportTire.grip : 0
-            };
-            return setup.Apply(vehicle.ToSpec());
-        }
+        public static VehicleSpec TunedSpec(VehicleDefinition vehicle) => TunedSpec(vehicle, Garage.Installed());
+
+        public static VehicleSpec TunedSpec(VehicleDefinition vehicle, IReadOnlyList<PartSpec> parts) =>
+            new TuningSetup { FinalDriveScale = Garage.Data.finalDriveScale, Parts = parts }.Apply(vehicle.ToSpec());
+
+        /// <summary>Turbo whistle and blow-off strength for the installed parts.</summary>
+        public static float Boost => (Garage.Equipped(UpgradeSlot.Turbo)?.level ?? 0) * 0.5f;
     }
 }

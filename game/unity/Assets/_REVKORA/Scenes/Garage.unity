@@ -149,7 +149,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Revkora.UI::Revkora.UI.GarageController
   vehicle: {fileID: 11400000, guid: fe01ff77077ada54bafc425a0948298e, type: 2}
-  sportTire: {fileID: 11400000, guid: 6b5ac639aaaf858469bf0a3fff9c8e3b, type: 2}
   turntable: {fileID: 1191475731}
   logo: {fileID: 21300000, guid: f08ff4e50a14a2b4baa0b77b653f8bc0, type: 3}
 --- !u!4 &151527022
