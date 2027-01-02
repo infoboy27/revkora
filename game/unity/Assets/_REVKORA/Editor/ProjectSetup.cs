@@ -56,11 +56,8 @@ namespace Revkora.Editor
         {
             ImportTextMeshPro();
             ConfigureSprites();
-            if (overwrite || !Exists(Root + "Settings/URP_High.asset"))
-            {
-                ConfigureRendering();
-                ConfigurePlayer();
-            }
+            ConfigureRendering(overwrite);
+            if (overwrite || PlayerSettings.productName != "REVKORA") ConfigurePlayer();
             var prefab = overwrite || !Exists(CarPrefab) ? BuildCarPrefab() : AssetDatabase.LoadAssetAtPath<GameObject>(CarPrefab);
             CreateKairo(prefab);
             CreateSportTire();
@@ -104,12 +101,13 @@ namespace Revkora.Editor
             }
         }
 
-        private static void ConfigureRendering()
+        private static void ConfigureRendering(bool overwrite)
         {
             var levels = new[] { ("Low", 0.75f, 1, 0f), ("Medium", 1f, 2, 40f), ("High", 1f, 4, 80f) };
             var assets = new List<UniversalRenderPipelineAsset>();
             foreach (var (name, scale, msaa, shadows) in levels)
             {
+                bool create = overwrite || !Exists(Root + $"Settings/URP_{name}.asset");
                 var renderer = LoadOrCreate(Root + $"Settings/URP_{name}_Renderer.asset", () =>
                 {
                     var data = ScriptableObject.CreateInstance<UniversalRendererData>();
@@ -117,16 +115,40 @@ namespace Revkora.Editor
                     return data;
                 });
                 var urp = LoadOrCreate(Root + $"Settings/URP_{name}.asset", () => UniversalRenderPipelineAsset.Create(renderer));
+                assets.Add(urp);
+                var slot = new SerializedObject(urp);
+                var data = slot.FindProperty("m_RendererDataList").GetArrayElementAtIndex(0);
+                if (data.objectReferenceValue == null)
+                {
+                    data.objectReferenceValue = renderer;
+                    slot.ApplyModifiedPropertiesWithoutUndo();
+                }
+                if (!create) continue;
                 urp.renderScale = scale;
                 urp.msaaSampleCount = msaa;
                 urp.shadowDistance = shadows;
                 EditorUtility.SetDirty(urp);
-                assets.Add(urp);
             }
-            GraphicsSettings.defaultRenderPipeline = assets[1];
+            if (overwrite || GraphicsSettings.defaultRenderPipeline == null) GraphicsSettings.defaultRenderPipeline = assets[1];
 
             var quality = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/QualitySettings.asset")[0]);
             var list = quality.FindProperty("m_QualitySettings");
+            bool configured = false;
+            for (int i = 0; i < list.arraySize; i++)
+            {
+                var q = list.GetArrayElementAtIndex(i);
+                int level = System.Array.FindIndex(levels, l => l.Item1 == q.FindPropertyRelative("name").stringValue);
+                var pipeline = q.FindPropertyRelative("customRenderPipeline");
+                if (level < 0) continue;
+                // Unity's default levels can share these names, but only ours have a pipeline or a lost reference to one.
+                configured |= pipeline.objectReferenceValue != null;
+                if (pipeline.objectReferenceValue == null) pipeline.objectReferenceValue = assets[level];
+            }
+            if (configured && !overwrite)
+            {
+                quality.ApplyModifiedPropertiesWithoutUndo();
+                return;
+            }
             list.arraySize = levels.Length;
             for (int i = 0; i < levels.Length; i++)
             {
