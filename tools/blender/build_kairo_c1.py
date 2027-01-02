@@ -330,11 +330,11 @@ def body(level, parts):
         work.setdefault((spec[0], spec[1], f[group], under), (spec, under, []))[2].append([v.index for v in f.verts])
     bm.free()
     for spec, under, fs in work.values():
-        panel(parts[spec[0]], co, nor, fs, DARK if under else spec[2], spec[3], .0016 if level == 0 else 0)
+        panel(parts[spec[0]], co, nor, fs, DARK if under else spec[2], spec[3], .0016 if level == 0 else -.0008)
 
 
 def panel(part, co, nor, faces, mat, recess, gap):
-    """One panel: outer skin plus a return flange, or a recessed skin plus its walls."""
+    """A negative gap overlaps neighbours so lower LODs show no cracks. One panel: outer skin plus a return flange, or a recessed skin plus its walls."""
     used = sorted({i for f in faces for i in f})
     local = {g: i for i, g in enumerate(used)}
     q, n = co[used], nor[used]
@@ -367,7 +367,7 @@ def panel(part, co, nor, faces, mat, recess, gap):
         v = np.concatenate([skin, outer])
         part.add(v, [[e, s, s + len(q), e + len(q)] for s, e in rim], DARK)
     else:
-        if not gap:                                        # lower LODs draw shut lines in the atlas; only the arches keep a lip
+        if gap < 0:                                        # lower LODs draw shut lines in the atlas; only the arches keep a lip
             hub = np.minimum(*[np.hypot(q[:, 1] - cy, q[:, 2] - ks.WHEEL_R) for cy in ks.AXLES])
             rim = [(s, e) for s, e in rim if back[s, 0] == np.sign(q[s, 0]) * .56 and back[e, 0] == np.sign(q[e, 0]) * .56 and min(hub[s], hub[e]) < .5]
         v = np.concatenate([outer, back])
