@@ -289,6 +289,25 @@ namespace Revkora.Tests.EditMode
         }
 
         [Test]
+        public void StrongDevicesStartHigherAndOnlyMeasuredSpareTimeStepsUp()
+        {
+            Assert.AreEqual(3, Revkora.Core.DeviceTier.StartLevel(7600, 6, apple: true), "iPhone 16 Pro Max");
+            Assert.AreEqual(2, Revkora.Core.DeviceTier.StartLevel(11300, 8));
+            Assert.AreEqual(1, Revkora.Core.DeviceTier.DesktopLevel(1024));
+            Assert.AreEqual(3, Revkora.Core.DeviceTier.DesktopLevel(12000));
+            CollectionAssert.AreEqual(new[] { "Low", "Medium", "High", "Ultra" }, QualitySettings.names);
+            var budget = new Revkora.Core.FrameBudget();
+            for (int i = 0; i < 300; i++) budget.Add(1 / 60.0);
+            Assert.IsFalse(budget.Spare, "no GPU times, no step up");
+            for (int i = 0; i < 300; i++) budget.Add(1 / 60.0, 0.012);
+            Assert.IsFalse(budget.Spare);
+            for (int i = 0; i < 300; i++) budget.Add(1 / 60.0, 0.004);
+            Assert.IsTrue(budget.Spare);
+            for (int i = 0; i < 300; i++) budget.Add(1 / 30.0, 0.004);
+            Assert.IsFalse(budget.Spare);
+        }
+
+        [Test]
         public void WorkshopIsThreeCheapUnlitMeshes()
         {
             var meshes = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_REVKORA/Art/Garage/rvk_garage_workshop.fbx").GetComponentsInChildren<MeshFilter>();

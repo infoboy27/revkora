@@ -20,7 +20,7 @@ namespace Revkora.UI
         [SerializeField] private Renderer banner;
         [SerializeField] private TrophyShelf trophies;
 
-        private TextMeshProUGUI _car, _credits, _best, _specs, _drive, _upgrades, _shift, _language, _volume, _race, _tutorial, _buy, _class, _rules, _category, _openStyle, _cup;
+        private TextMeshProUGUI _car, _credits, _best, _specs, _drive, _upgrades, _shift, _language, _volume, _graphics, _race, _tutorial, _buy, _class, _rules, _category, _openStyle, _cup;
         private GameObject _menu, _cars, _dialDown, _dialUp;
         private Button _driveDown, _driveUp;
         private VehicleVisual _visual;
@@ -77,7 +77,10 @@ namespace Revkora.UI
             _openStyle.font = UiFactory.Font(UiFactory.Weight.Bold);
             _upgrades.color = Brand.Orange;
             _upgrades.font = UiFactory.Font(UiFactory.Weight.Bold);
-            _shift = UiFactory.Button(panel, "Shift", new Rect(0.05f, 0.31f, 0.9f, 0.085f), ToggleShift);
+            _shift = UiFactory.Button(panel, "Shift", new Rect(0.05f, 0.31f, 0.44f, 0.085f), ToggleShift);
+            _graphics = UiFactory.Button(panel, "Graphics", new Rect(0.51f, 0.31f, 0.44f, 0.085f), () => { PerformanceProfile.StepChoice(); Refresh(); });
+            UiFactory.Icon(_upgrades, "wrench", Brand.Orange);
+            UiFactory.Icon(_openStyle, "drop", Brand.Orange);
             _language = UiFactory.Button(panel, "Language", new Rect(0.05f, 0.21f, 0.27f, 0.085f), ToggleLanguage);
             _volume = UiFactory.Button(panel, "Volume", new Rect(0.335f, 0.21f, 0.33f, 0.085f), CycleVolume);
             _race = UiFactory.Button(panel, "Race", new Rect(0.05f, 0.03f, 0.5f, 0.155f),
@@ -85,6 +88,7 @@ namespace Revkora.UI
             _tutorial = UiFactory.Button(panel, "Tutorial", new Rect(0.68f, 0.21f, 0.27f, 0.085f), () => OpenStrip(true));
             _cup = UiFactory.Button(panel, "OpenCup", new Rect(0.57f, 0.03f, 0.38f, 0.155f), () => ShowCup(true));
             _cup.color = Brand.Orange;
+            UiFactory.Icon(_cup, "trophy", Brand.Orange);
             _cup.font = UiFactory.Font(UiFactory.Weight.Bold);
             Upgrades = UpgradePanel.Create(ui, dyno, Refresh, () => ShowUpgrades(false));
             Style = StylePanel.Create(ui, Refresh, () => ShowStyle(false));
@@ -269,6 +273,8 @@ namespace Revkora.UI
             _shift.text = Strings.Get(g.Data.automaticShift ? "auto" : "manual");
             _language.text = Strings.Get("language");
             _volume.text = Strings.Get("volume", Mathf.RoundToInt(g.Data.volume * 100));
+            string level = Strings.Get("graphics_" + PerformanceProfile.Level);
+            _graphics.text = Strings.Get("graphics", PerformanceProfile.Choice == PerformanceProfile.Auto ? Strings.Get("graphics_auto", level) : level);
             _race.text = Strings.Get(owned ? "race" : "test_drive");
             _tutorial.text = Strings.Get("tutorial");
         }

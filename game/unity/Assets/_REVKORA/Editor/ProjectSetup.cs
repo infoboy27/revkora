@@ -120,7 +120,7 @@ namespace Revkora.Editor
 
         private static void ConfigureRendering(bool overwrite)
         {
-            var levels = new[] { ("Low", 0.75f, 1, 0f), ("Medium", 1f, 2, 40f), ("High", 1f, 4, 80f) };
+            var levels = new[] { ("Low", 0.75f, 1, 0f), ("Medium", 1f, 2, 40f), ("High", 1f, 4, 80f), ("Ultra", 1f, 4, 80f) };
             var assets = new List<UniversalRenderPipelineAsset>();
             foreach (var (name, scale, msaa, shadows) in levels)
             {
@@ -144,13 +144,15 @@ namespace Revkora.Editor
                 urp.renderScale = scale;
                 urp.msaaSampleCount = msaa;
                 urp.shadowDistance = shadows;
-                // Only High targets desktop. Phones pay for HDR in memory bandwidth and the scenes have one light.
-                urp.supportsHDR = name == "High";
+                // Weak phones pay for HDR in memory bandwidth, and only the glow of High and Ultra needs it.
+                bool strong = name == "High" || name == "Ultra";
+                urp.supportsHDR = strong;
                 EditorUtility.SetDirty(urp);
                 var cost = new SerializedObject(urp);
-                cost.FindProperty("m_AdditionalLightsRenderingMode").intValue = name == "High" ? 1 : 0;
+                cost.FindProperty("m_AdditionalLightsRenderingMode").intValue = strong ? 1 : 0;
                 cost.FindProperty("m_MainLightShadowsSupported").boolValue = shadows > 0;
-                cost.FindProperty("m_MainLightShadowmapResolution").intValue = name == "High" ? 2048 : 1024;
+                cost.FindProperty("m_MainLightShadowmapResolution").intValue = name == "Ultra" ? 4096 : strong ? 2048 : 1024;
+                cost.FindProperty("m_SoftShadowsSupported").boolValue = strong;
                 cost.ApplyModifiedPropertiesWithoutUndo();
                 var direct = new SerializedObject(renderer);
                 direct.FindProperty("m_IntermediateTextureMode").intValue = 0;
@@ -186,7 +188,9 @@ namespace Revkora.Editor
                 // Low halves render resolution already; halving the single car atlas too would smear the shut lines.
                 q.FindPropertyRelative("globalTextureMipmapLimit").intValue = 0;
                 // LOD0 models 3 mm shut lines, which alias into dots on phone screens; LOD1 draws them in the atlas.
-                q.FindPropertyRelative("maximumLODLevel").intValue = levels[i].Item1 == "High" ? 0 : 1;
+                q.FindPropertyRelative("maximumLODLevel").intValue = i >= 2 ? 0 : 1;
+                q.FindPropertyRelative("lodBias").floatValue = new[] { 0.3f, 0.4f, 0.7f, 1.5f }[i];
+                q.FindPropertyRelative("anisotropicTextures").intValue = i == 3 ? 2 : i == 2 ? 1 : 0;
                 q.FindPropertyRelative("excludedTargetPlatforms").arraySize = 0;
             }
             quality.FindProperty("m_CurrentQuality").intValue = 2;
@@ -198,7 +202,19 @@ namespace Revkora.Editor
                 pair.FindPropertyRelative("second").intValue = platform == "Android" || platform == "iPhone" ? 1 : 2;
             }
             quality.ApplyModifiedPropertiesWithoutUndo();
+
+            // Low and Medium load the car atlases at 1024 px; the scenery keeps its size on every level.
+            if (!TextureMipmapLimitGroups.HasGroup(CarTextures)) TextureMipmapLimitGroups.CreateGroup(CarTextures);
+            for (int i = 0; i < levels.Length; i++)
+            {
+                QualitySettings.SetQualityLevel(i, false);
+                QualitySettings.SetTextureMipmapLimitSettings(CarTextures, new TextureMipmapLimitSettings
+                { limitBiasMode = TextureMipmapLimitBiasMode.OffsetGlobalLimit, limitBias = i < 2 ? 1 : 0 });
+            }
+            QualitySettings.SetQualityLevel(2, false);
         }
+
+        private const string CarTextures = "Cars";
 
         private static void ResourceReloader(UniversalRendererData data) =>
             data.postProcessData = AssetDatabase.LoadAssetAtPath<PostProcessData>(
@@ -212,6 +228,8 @@ namespace Revkora.Editor
             PlayerSettings.productName = "REVKORA";
             PlayerSettings.bundleVersion = "0.1.0";
             PlayerSettings.colorSpace = ColorSpace.Linear;
+            // The automatic graphics level reads GPU times.
+            PlayerSettings.enableFrameTimingStats = true;
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToPortrait = PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
             PlayerSettings.allowedAutorotateToLandscapeLeft = PlayerSettings.allowedAutorotateToLandscapeRight = true;
@@ -417,7 +435,7 @@ namespace Revkora.Editor
             mesh.RecalculateBounds();
         }
 
-        /// <summary>Textures multiply the material colour, so paint colours keep working. Phones get at most 1024 px.</summary>
+        /// <summary>Textures multiply the material colour, so paint colours keep working. Low and Medium drop the largest size.</summary>
         private static Texture2D CarTexture(string path, TextureWrapMode wrap, int size)
         {
             var texture = (TextureImporter)AssetImporter.GetAtPath(path);
@@ -427,11 +445,12 @@ namespace Revkora.Editor
             texture.wrapMode = wrap;
             texture.filterMode = FilterMode.Bilinear;
             texture.anisoLevel = 4;
+            texture.mipmapLimitGroupName = CarTextures;
             texture.maxTextureSize = size;
             foreach (var (platform, format) in new[] { ("Android", TextureImporterFormat.ETC2_RGB4), ("iPhone", TextureImporterFormat.ASTC_6x6) })
                 texture.SetPlatformTextureSettings(new TextureImporterPlatformSettings
                 {
-                    name = platform, overridden = true, maxTextureSize = Mathf.Min(size, 1024), format = format
+                    name = platform, overridden = true, maxTextureSize = size, format = format
                 });
             texture.SaveAndReimport();
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
@@ -707,15 +726,57 @@ namespace Revkora.Editor
         private static void BuildGarageScene()
         {
             // The car sits left of centre because the menu covers the right third.
-            var scene = NewScene(Brand.Carbon, new Vector3(1.4f, 1.9f, 7.2f), new Vector3(-1.3f, 0.6f, 0), out _);
+            var scene = NewScene(Brand.Carbon, new Vector3(1.4f, 1.9f, 7.2f), new Vector3(-1.3f, 0.6f, 0), out var camera);
             Sun(new Vector3(48, 200, 0), 1.6f, new Color(1, 0.95f, 0.88f));
             Reflections(Root + "Art/Garage/rvk_garage_reflection.png");
             BuildWorkshop();
+            BuildSceneQuality(camera, new Vector3(0, 0.002f, 0), new Vector2(4.9f, 4.9f), true, 0.6f, 0.6f, 30);
             var turntable = new GameObject("Turntable").transform;
             turntable.rotation = Quaternion.Euler(0, 35, 0);
             Wire(new GameObject("Garage").AddComponent<GarageController>(),
                 ("turntable", turntable), ("dyno", BuildDynoBay()), ("banner", BuildBanner()), ("trophies", BuildTrophyShelf()), ("logo", Logo));
             EditorSceneManager.SaveScene(scene, ScenePath(SceneNames.Garage));
+        }
+
+        /// <summary>Glow and floor reflection of the stronger levels; SceneQuality switches them.</summary>
+        private static void BuildSceneQuality(Camera camera, Vector3 floor, Vector2 size, bool round, float strength, float blur, float fade)
+        {
+            var root = new GameObject("Scene Quality");
+            root.SetActive(false);
+            var profile = LoadOrCreate(Root + "Settings/Glow.asset", () => ScriptableObject.CreateInstance<VolumeProfile>());
+            if (!profile.TryGet<Bloom>(out var bloom))
+            {
+                bloom = profile.Add<Bloom>();
+                AssetDatabase.AddObjectToAsset(bloom, profile);
+            }
+            bloom.threshold.Override(1.05f);
+            bloom.intensity.Override(0.4f);
+            bloom.scatter.Override(0.55f);
+            EditorUtility.SetDirty(bloom);
+            EditorUtility.SetDirty(profile);
+            var glow = root.AddComponent<Volume>();
+            glow.isGlobal = true;
+            glow.sharedProfile = profile;
+            glow.enabled = false;
+
+            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = "Floor Mirror";
+            Object.DestroyImmediate(quad.GetComponent<Collider>());
+            quad.transform.SetParent(root.transform, false);
+            quad.transform.SetPositionAndRotation(floor, Quaternion.Euler(90, 0, 0));
+            quad.transform.localScale = new Vector3(size.x, size.y, 1);
+            var material = LoadOrCreate(Root + $"Art/Shaders/M_Mirror{(round ? "Garage" : "Strip")}.mat", () => new Material(Shader.Find("REVKORA/Mirror")));
+            material.SetFloat("_Strength", strength);
+            material.SetFloat("_Blur", blur);
+            material.SetFloat("_Fade", fade);
+            material.SetFloat("_Round", round ? 1 : 0);
+            EditorUtility.SetDirty(material);
+            Backdrop(quad.GetComponent<MeshRenderer>(), material);
+            quad.GetComponent<MeshRenderer>().enabled = false;
+            var mirror = quad.AddComponent<FloorMirror>();
+            mirror.enabled = false;
+            Wire(root.AddComponent<SceneQuality>(), ("view", camera), ("glow", glow), ("mirror", mirror));
+            root.SetActive(true);
         }
 
         /// <summary>Workshop from tools/blender/build_garage.py: three meshes whose unlit textures already contain the lighting.</summary>
@@ -1173,6 +1234,7 @@ namespace Revkora.Editor
             // Z = 0 is the start line for the car's origin; the finish is exactly 402.336 m ahead.
             var strip = new GameObject("Strip").transform;
             BuildStripScenery(strip);
+            BuildSceneQuality(camera, new Vector3(0, 0.014f, 330), new Vector2(11.2f, 700), false, 0.55f, 1, 70);
             Box(strip, "Start Line", new Vector3(0, 0.006f, 0), new Vector3(10, 0.012f, 0.3f), paint);
             BuildDistanceSigns(strip, gantry, accent);
             foreach (int side in new[] { -1, 1 })

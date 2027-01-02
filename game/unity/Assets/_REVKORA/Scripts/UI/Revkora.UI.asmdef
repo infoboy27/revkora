@@ -13,7 +13,9 @@
     "Unity.TextMeshPro",
     "UnityEngine.UI",
     "Unity.InputSystem",
-    "Revkora.Audio"
+    "Revkora.Audio",
+    "Unity.RenderPipelines.Universal.Runtime",
+    "Unity.RenderPipelines.Core.Runtime"
   ],
   "noEngineReferences": false,
   "autoReferenced": false

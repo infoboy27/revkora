@@ -31,6 +31,9 @@ namespace Revkora.UI
             foreach (var s in new[] { "", ".bak", ".tmp" }) File.Delete(save + s);
             File.Delete(Path.Combine(dir, "result.txt"));
             if (int.TryParse(Argument("rvkQuality"), out int level)) PerformanceProfile.Force(level);
+            // For measurements: a lower render scale tells GPU limits from display waits.
+            if (float.TryParse(Argument("rvkScale"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float scale))
+                ((UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset)QualitySettings.renderPipeline).renderScale = scale;
             GameSession.SavePathOverride = save;
             Application.runInBackground = true;
             var runner = new GameObject("SmokeRun").AddComponent<SmokeRun>();

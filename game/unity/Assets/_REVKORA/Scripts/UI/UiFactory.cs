@@ -125,6 +125,16 @@ namespace Revkora.UI
             return label;
         }
 
+        /// <summary>Puts a square icon before the text of a button.</summary>
+        public static Image Icon(TextMeshProUGUI label, string art, Color color)
+        {
+            var icon = Panel(label.transform.parent, "Icon", new Rect(0.07f, 0.2f, 0.18f, 0.6f), color);
+            icon.sprite = Art("icon_" + art);
+            icon.preserveAspect = true;
+            label.rectTransform.anchorMin = new Vector2(0.28f, label.rectTransform.anchorMin.y);
+            return icon;
+        }
+
         /// <summary>One-line text field; on phones it opens the system keyboard.</summary>
         public static TMP_InputField Input(Transform parent, string name, Rect r, int limit)
         {

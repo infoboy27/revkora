@@ -427,7 +427,7 @@ namespace Revkora.UI
             if (!won) return;
             _view.Celebrate();
             celebration.Play(carAnchor.position, champion ? _tier : -1, champion
-                ? $"{vehicle.displayName}\n{Strings.Get("cup_plaque", Strings.Get("class_" + _class), Strings.Get("tier_" + _tier))}\n{DateTime.Now:yyyy-MM-dd}" : "");
+                ? $"{vehicle.displayName}\n{Strings.Get("cup_plaque", Strings.Get("class_" + _class), Strings.Get("tier_" + _tier))}\n{DateTime.Now:yyyy-MM-dd}" : "", best && owned);
             _audio.Synth.Beep(champion ? 1760 : 1320);
         }
 

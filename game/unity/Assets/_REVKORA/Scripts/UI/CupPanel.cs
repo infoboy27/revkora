@@ -19,6 +19,7 @@ namespace Revkora.UI
         private TextMeshProUGUI _title, _back, _info, _trophies, _action, _leave;
         private readonly TextMeshProUGUI[] _rounds = new TextMeshProUGUI[Cup.Rounds];
         private GameObject _bracket;
+        private TextMeshProUGUI _champion;
         /// <summary>One connector per driver: out of the box, along the pair and into the next round.</summary>
         private readonly Image[][][] _lines = new Image[Cup.Rounds - 1][][];
 
@@ -55,6 +56,11 @@ namespace Revkora.UI
                 _lines[r] = new Image[Cup.Drivers >> r][];
                 for (int i = 0; i < _lines[r].Length; i++) _lines[r][i] = Connector(r, i);
             }
+            // Between the two finalists: what this cup is about.
+            float middle = Centre(Cup.Rounds - 1, 0) / 2 + Centre(Cup.Rounds - 1, 1) / 2;
+            var prize = UiFactory.Panel(_bracket.transform, "Prize", new Rect(ColumnX[2], middle - 0.035f, ColumnWidth, 0.11f), Brand.Orange);
+            UiFactory.Skin(prize, "icon_trophy").preserveAspect = true;
+            _champion = UiFactory.Text(_bracket.transform, "Champion", new Rect(ColumnX[2], middle - 0.085f, ColumnWidth, 0.045f), 26, Brand.Orange, TextAlignmentOptions.Center, FontStyles.Bold);
             _info = UiFactory.Text(t, "Info", new Rect(0.785f, 0.53f, 0.2f, 0.35f), 27, Brand.Ice, TextAlignmentOptions.TopLeft);
             _trophies = UiFactory.Text(t, "Trophies", new Rect(0.785f, 0.27f, 0.2f, 0.25f), 25, Brand.Orange, TextAlignmentOptions.TopLeft);
             _action = UiFactory.Button(t, "CupRace", new Rect(0.785f, 0.13f, 0.195f, 0.13f), Act, true);
@@ -124,9 +130,13 @@ namespace Revkora.UI
             if (!running) return;
 
             int round = g.Data.cup.round;
+            _champion.text = Strings.Get("champion_slot");
             for (int r = 0; r < Cup.Rounds; r++)
             {
-                _rounds[r].text = Strings.Get("round_" + r);
+                string name = Strings.Get("round_" + r);
+                _rounds[r].text = r == round ? Strings.Get("round_now", name) : name;
+                _rounds[r].color = r == round ? Brand.Orange : Brand.Ice;
+                _rounds[r].alpha = r > round ? 0.5f : 1;
                 for (int i = 0; i < _names[r].Length; i++)
                 {
                     bool known = r <= round;
