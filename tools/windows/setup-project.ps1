@@ -1,5 +1,5 @@
 # Creates missing project assets and leaves existing ones alone.
-# -Regenerate overwrites the three scenes, the Kairo prefab and project settings; vehicle balance assets are always kept.
+# -Regenerate overwrites the three scenes, the car prefabs and project settings; vehicle balance assets are always kept.
 param([switch]$Regenerate)
 . "$PSScriptRoot\common.ps1"
 $method = $Regenerate ? 'Regenerate' : 'Run'

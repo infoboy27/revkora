@@ -1,4 +1,4 @@
-"""Kairo C1 texture atlas: planar UVs shared by every LOD, baked occlusion and drawn lamp detail. No image sources.
+"""Car texture atlas: planar UVs shared by every LOD, baked occlusion and drawn lamp detail. No image sources.
 
 Atlas panels are orthographic views of the car at SCALE pixels per metre (bottom-left origin, like UVs):
 front and rear at the bottom, side (used by both sides) in the middle, half of the top view above.
@@ -13,6 +13,17 @@ SIZE, SCALE, PAD = 2048, 500, 8
 Y0, Y1, Z0, Z1, X1 = -2.11, 1.94, .10, 1.49, 1.02
 H = round((Z1 - Z0) * SCALE)
 SIDE_V, TOP_V = PAD + H + 16, PAD + 2 * H + 32
+
+
+def configure(scale, y0, y1, z1, x1):
+    """Atlas framing for another car: pixels per metre and the box that must fit."""
+    global SCALE, Y0, Y1, Z1, X1, H, SIDE_V, TOP_V
+    SCALE, Y0, Y1, Z1, X1 = scale, y0, y1, z1, x1
+    H = round((Z1 - Z0) * SCALE)
+    SIDE_V, TOP_V = PAD + H + 16, PAD + 2 * H + 32
+    assert PAD + (Y1 - Y0) * SCALE <= SIZE and 2 * X1 * SCALE + 4 <= SIZE / 2 and TOP_V + X1 * SCALE <= SIZE, "atlas overflow"
+
+
 TIRE_REPEAT = 2
 
 
@@ -34,8 +45,8 @@ def atlas_uv(points, normal, lamp):
     return out
 
 
-def tire_uv(points, pivot):
-    """U runs around the wheel, V across it: inner sidewall, tread (0.35 to 0.65), outer sidewall."""
+def tire_uv(points, pivot, scale=1.0):
+    """U runs around the wheel, V across it: inner sidewall, tread (0.35 to 0.65), outer sidewall. Any radius."""
     side = 1 if pivot[0] > 0 else -1
     out, first = [], None
     for x, y, z in points:
@@ -43,7 +54,7 @@ def tire_uv(points, pivot):
         turn = math.atan2(y, z) / (2 * math.pi)
         first = turn if first is None else first
         turn += round(first - turn)
-        r = math.hypot(y, z)
+        r, x = math.hypot(y, z) / scale, x / scale
         if r > .2949:
             v = .5 + .15 * max(-1, min(1, x / .078))
         else:

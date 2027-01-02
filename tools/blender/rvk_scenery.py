@@ -6,7 +6,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-import kairo_textures as kt
+import car_textures as kt
 
 MATS, VERTS, FACES, FACE_MATS, WEIGHTS = {}, [], [], [], []
 

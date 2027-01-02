@@ -1,8 +1,9 @@
-"""Generate the original Kairo C1 from the approved V1.0 design sheet (RVK-003): 18 swappable parts, three LODs.
+"""Generate an original REVKORA car: 18 swappable parts, three LODs. Shapes live in cars/NAME.py.
 
-blender --background --factory-startup --python-exit-code 1 --python build_kairo_c1.py -- OUT.fbx [--blend F] [--preview DIR]
+blender --background --factory-startup --python-exit-code 1 --python build_car.py -- OUT.fbx --car kairo_c1 [--blend F] [--preview DIR]
 """
 import argparse
+import importlib
 import math
 import os
 import sys
@@ -13,19 +14,25 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-import kairo_surface as ks
-import kairo_textures as kt
+import car_surface as ks
+import car_textures as kt
 import rvk_common as rvk
 
-p = argparse.ArgumentParser(prog="build_kairo_c1.py")
+p = argparse.ArgumentParser(prog="build_car.py")
 p.add_argument("output")
+p.add_argument("--car", default="kairo_c1")
 p.add_argument("--blend")
 p.add_argument("--preview", help="folder for review renders")
 p.add_argument("--report")
 p.add_argument("--textures", help="folder for the atlas and tire PNGs")
 a = p.parse_args(rvk.script_args())
 
-PREFIX, TRACK_X = "rvk_vehicle_kairo_c1_", 0.76
+PREFIX = f"rvk_vehicle_{a.car}_"
+car = importlib.import_module("cars." + a.car)
+ks.configure(car)
+if hasattr(car, "ATLAS"):
+    kt.configure(*car.ATLAS)
+WELL = car.WELL_X
 SKIRT_Z = .222
 GRIDS = [(88, 22, 21), (54, 14, 10), (24, 6, 5)]
 rvk.clear_scene()
@@ -161,32 +168,10 @@ def arch(cy, n):
     return [(cy + ks.ARCH_R, .05)] + pts + [(cy - ks.ARCH_R, .05)]
 
 
-DLO = [(-.70, 1.018), (-.40, 1.165), (-.06, 1.352), (.20, 1.388), (.66, 1.396), (1.20, 1.366), (1.345, 1.27), (1.20, 1.145), (.70, 1.083), (0, 1.043)]
-WINDOW_DOOR = [(-.625, 1.040), (-.38, 1.158), (-.05, 1.332), (.20, 1.368), (.60, 1.376), (.625, 1.095), (0, 1.060)]
-WINDOW_REAR = [(.695, 1.102), (.67, 1.376), (1.19, 1.347), (1.315, 1.268), (1.185, 1.163)]
-DOOR = [(-.72, .35), (-.765, .62), (-.755, .92), (-.72, 1.008), (0, 1.030), (.655, 1.066), (.72, .88), (.69, .62), (.56, .35)]
-SCREEN = [(-.60, -.72), (-.38, -.805), (0, -.845), (.38, -.805), (.60, -.72), (.505, -.16), (.28, -.19), (0, -.20), (-.28, -.19), (-.505, -.16)]
-ROOF = [(-.475, -.11), (-.25, -.145), (0, -.155), (.25, -.145), (.475, -.11), (.465, 1.28), (-.465, 1.28)]
-HOOD = [(-.665, -.90), (-.38, -.935), (0, -.955), (.38, -.935), (.665, -.90), (.70, -1.30), (.64, -1.66), (.40, -1.845), (0, -1.90),
-        (-.40, -1.845), (-.64, -1.66), (-.70, -1.30)]
-GRILLE_HEX = [(-.56, .525), (-.03, .535), (-.10, .285), (-.44, .262)]
-GRILLE_SLAT = [(.01, .505), (.56, .515), (.46, .262), (-.055, .285)]
-LAMP_HI = [(.345, .672), (.58, .712), (.80, .775), (.80, .835), (.58, .778), (.37, .722)]
-LAMP_HI_DRL = [(.37, .684), (.58, .722), (.80, .785), (.80, .806), (.58, .744), (.375, .703)]
-LAMP_LO = [(.475, .565), (.72, .578), (.80, .625), (.80, .705), (.60, .662), (.50, .625)]
-LAMP_LO_DRL = [(.49, .578), (.72, .592), (.80, .640), (.80, .662), (.72, .615), (.498, .600)]
-VENT = [(.625, .285), (.69, .30), (.755, .50), (.70, .49)]
-BACK_GLASS = [(-.495, 1.350), (0, 1.362), (.495, 1.350), (.585, 1.050), (0, 1.036), (-.585, 1.050)]
-BACK_BAND = [(-.40, .945), (.40, .945), (.40, .865), (-.40, .865)]
-TAIL_LAMP = [(.40, .865), (.40, .945), (.60, .985), (.84, .975), (.84, .865), (.64, .825)]
-TAIL_BARS = [[(.44, .878), (.44, .893), (.80, .893), (.80, .878)], [(.44, .915), (.44, .930), (.80, .930), (.80, .915)]]
-DIFFUSER = [(-.70, .15), (-.60, .33), (-.50, .395), (.50, .395), (.60, .33), (.70, .15)]
-REFLECTOR = [(.575, .385), (.60, .445), (.735, .475), (.70, .400)]
-
 # Projection axes: side (y, z), front/rear (x, z), top (x, y).
 SIDE = dict(axis=0, uv=(1, 2), ok=lambda c, n: abs(n[0]) > .30 and abs(c[0]) > .3)
-FACE = dict(axis=1, uv=(0, 2), ok=lambda c, n: c[1] < -1.60 and n[1] < -.06)
-BACK = dict(axis=1, uv=(0, 2), ok=lambda c, n: c[1] > 1.30 and n[1] > .10)
+FACE = dict(axis=1, uv=(0, 2), ok=lambda c, n: c[1] < car.BUMPER_F and n[1] < -.06)
+BACK = dict(axis=1, uv=(0, 2), ok=lambda c, n: c[1] > ks.REAR - .58 and n[1] > .10)
 TOPV = dict(axis=2, uv=(0, 1), ok=lambda c, n: n[2] > .25)
 
 
@@ -262,50 +247,54 @@ def body(level, parts):
 
     def tag(view, poly, spec, only=None):
         cut(bm, view, poly)
-        groups.append(spec)
+        if spec not in groups:                             # one panel seen from two views has no seam between them
+            groups.append(spec)
         for f in select(bm, view, poly):
             if only is None or only(f.calc_center_median()):
-                f[group] = len(groups) - 1
+                f[group] = groups.index(spec)
 
     both = lambda poly: (poly, mirror(poly))
     fine = level < 2
     soft = rounded if level == 0 else list
     bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=4e-4, plane_co=(0, 0, SKIRT_Z), plane_no=(0, 0, 1))
-    tag(SIDE, [(-2.2, .05), (-2.2, 1.3), (-1.60, 1.3), (-1.60, .05)], ("bumper_front", "main", PAINT, 0))
+    tag(SIDE, [(-2.9, .05), (-2.9, 1.3), (car.BUMPER_F, 1.3), (car.BUMPER_F, .05)], ("bumper_front", "main", PAINT, 0))
     tag(FACE, [(-1, .10), (-1, 1.0), (1, 1.0), (1, .10)], ("bumper_front", "main", PAINT, 0))
-    tag(SIDE, [(1.60, .05), (1.60, .645), (2.1, .645), (2.1, .05)], ("bumper_rear", "main", PAINT, 0))
-    tag(BACK, [(-1, .10), (-1, .645), (1, .645), (1, .10)], ("bumper_rear", "main", PAINT, 0), lambda c: c[1] > 1.60)
-    tag(TOPV, soft(HOOD), ("hood", "main", PAINT, 0))
-    tag(TOPV, soft(ROOF), ("roof", "main", PAINT, 0))
-    tag(TOPV, soft(SCREEN), ("cabin", "screen", GLASS, .004))
-    tag(SIDE, soft(DOOR), ("chassis", "door", PAINT, 0))
-    tag(SIDE, soft(DLO), ("cabin", "frame", DARK, .003))
-    tag(SIDE, soft(WINDOW_DOOR), ("cabin", "window_door", GLASS, .006))
-    tag(SIDE, soft(WINDOW_REAR), ("cabin", "window_rear", GLASS, .006))
-    tag(BACK, soft(BACK_GLASS), ("cabin", "back", GLASS, .004))
-    tag(BACK, BACK_BAND, ("lights_rear", "band", DARK, .006))
-    for poly in both(TAIL_LAMP):
+    tag(SIDE, [(car.BUMPER_R, .05), (car.BUMPER_R, car.BUMPER_RZ), (2.9, car.BUMPER_RZ), (2.9, .05)], ("bumper_rear", "main", PAINT, 0))
+    tag(BACK, [(-1, .10), (-1, car.BUMPER_RZ), (1, car.BUMPER_RZ), (1, .10)], ("bumper_rear", "main", PAINT, 0), lambda c: c[1] > car.BUMPER_R)
+    tag(TOPV, soft(car.HOOD), ("hood", "main", PAINT, 0))
+    tag(TOPV, soft(car.ROOF), ("roof", "main", PAINT, 0))
+    tag(TOPV, soft(car.SCREEN), ("cabin", "screen", GLASS, .004))
+    if car.TRUNK:
+        tag(TOPV, soft(car.TRUNK), ("chassis", "trunk", PAINT, 0))
+    for k, door in enumerate(car.DOORS):
+        tag(SIDE, soft(door), ("chassis", f"door{k}", PAINT, 0))
+    tag(SIDE, soft(car.DLO), ("cabin", "frame", DARK, .003))
+    for k, window in enumerate(car.WINDOWS):
+        tag(SIDE, soft(window), ("cabin", f"window{k}", GLASS, .006))
+    tag(TOPV if car.NOTCHBACK else BACK, soft(car.BACK_GLASS), ("cabin", "back", GLASS, .004))
+    tag(BACK, car.BACK_BAND, ("lights_rear", "band", DARK, .006))
+    for poly in both(car.TAIL_LAMP):
         tag(BACK, poly, ("lights_rear", "lamp", TAILM, .004))
     if fine:
-        for bar in TAIL_BARS:
+        for bar in car.TAIL_BARS:
             for poly in both(bar):
                 tag(BACK, poly, ("lights_rear", "bar", DARK, .010))
-    tag(BACK, DIFFUSER, ("bumper_rear", "diffuser", DARK, .018))
-    tag(FACE, GRILLE_HEX, ("bumper_front", "hex", DARK, .045))
-    tag(FACE, GRILLE_SLAT, ("bumper_front", "slat", DARK, .045))
-    for hi, lo, vent in zip(both(LAMP_HI), both(LAMP_LO), both(VENT)):
-        tag(FACE, hi, ("lights_front", "hi", DARK, .012))
-        tag(FACE, lo, ("lights_front", "lo", DARK, .012))
+    tag(BACK, car.DIFFUSER, ("bumper_rear", "diffuser", DARK, .018))
+    for k, grille in enumerate(car.GRILLES):
+        tag(FACE, grille, ("bumper_front", f"grille{k}", DARK, .045))
+    for side in range(2):
+        for k, lamp in enumerate(car.LAMPS):
+            tag(FACE, both(lamp)[side], ("lights_front", f"lamp{k}", GLASS, .012))
         if fine:
-            tag(FACE, vent, ("bumper_front", "vent", DARK, .03))
-    for hi, lo in zip(both(LAMP_HI_DRL), both(LAMP_LO_DRL)):
-        tag(FACE, hi, ("lights_front", "drl_hi", LAMP, .006))
-        tag(FACE, lo, ("lights_front", "drl_lo", LAMP, .006))
+            tag(FACE, both(car.VENT)[side], ("bumper_front", "vent", DARK, .03))
+    for side in range(2):
+        for k, drl in enumerate(car.DRLS):
+            tag(FACE, both(drl)[side], ("lights_front", f"drl{k}", LAMP, .006))
     if fine:
-        for poly in both(REFLECTOR):
+        for poly in both(car.REFLECTOR):
             tag(BACK, poly, ("bumper_rear", "reflector", TAILM, .004))
     if fine:                                               # mesh edges follow the door crease, or it shades as ripples
-        ys = np.linspace(-.95, .90, 12)
+        ys = np.linspace(ks.DOOR_Y[0] - .03, ks.DOOR_Y[3] + .04, 12)
         for offset in (.035, -.005, -.045):
             cut(bm, SIDE, [(float(y), float(ks.crease(y)) + offset) for y in ys], closed=False)
     for cy in ks.AXLES:
@@ -358,9 +347,9 @@ def panel(part, co, nor, faces, mat, recess, gap):
     for cy in ks.AXLES:                                    # arch lips run inboard and become the wheel well
         r = np.hypot(q[:, 1] - cy, q[:, 2] - ks.WHEEL_R)
         post = (np.abs(np.abs(q[:, 1] - cy) - ks.ARCH_R) < .006) & (q[:, 2] < ks.WHEEL_R)
-        lip = ((np.abs(r - ks.ARCH_R) < .006) | post) & (np.abs(q[:, 0]) > .56)
+        lip = ((np.abs(r - ks.ARCH_R) < .006) | post) & (np.abs(q[:, 0]) > WELL)
         back[lip] = q[lip]
-        back[lip, 0] = np.sign(q[lip, 0]) * .56
+        back[lip, 0] = np.sign(q[lip, 0]) * WELL
         outer[lip] = q[lip]
     part.add(skin, fs, mat, n)
     if recess:
@@ -369,7 +358,7 @@ def panel(part, co, nor, faces, mat, recess, gap):
     else:
         if gap < 0:                                        # lower LODs draw shut lines in the atlas; only the arches keep a lip
             hub = np.minimum(*[np.hypot(q[:, 1] - cy, q[:, 2] - ks.WHEEL_R) for cy in ks.AXLES])
-            rim = [(s, e) for s, e in rim if back[s, 0] == np.sign(q[s, 0]) * .56 and back[e, 0] == np.sign(q[e, 0]) * .56 and min(hub[s], hub[e]) < .5]
+            rim = [(s, e) for s, e in rim if back[s, 0] == np.sign(q[s, 0]) * WELL and back[e, 0] == np.sign(q[e, 0]) * WELL and min(hub[s], hub[e]) < .5]
         v = np.concatenate([outer, back])
         part.add(v, [[e, s, s + len(q), e + len(q)] for s, e in rim], DARK)
 
@@ -387,27 +376,30 @@ def details(level, parts):
     chassis.add(pts, keep, DARK)
     for side in (-1, 1):
         for cy in ks.AXLES:                                # inner wall of the wheel well
-            ring = [(side * .56, y, max(z, .19)) for y, z in arch(cy, (25, 17, 11)[level])]
-            v = [(side * .56, cy, ks.WHEEL_R - .10)] + ring
+            ring = [(side * WELL, y, max(z, .19)) for y, z in arch(cy, (25, 17, 11)[level])]
+            v = [(side * WELL, cy, ks.WHEEL_R - .10)] + ring
             f = [[0, i + 1, i] if side > 0 else [0, i, i + 1] for i in range(1, len(ring))]
             f = [g[::-1] for g in f]
             chassis.add(v, f, DARK)
         rings = (8, 5, 3)[level]
-        chassis.blob((side * .935, -.595, 1.060), (.098, .062, .062), PAINT, rings)
-        chassis.blob((side * .935, -.545, 1.062), (.084, .026, .050), GLASS, rings)
-        chassis.blob((side * .815, -.600, 1.015), (.085, .030, .018), DARK, max(3, rings - 3))
+        mx, my, mz = car.MIRROR
+        chassis.blob((side * mx, my, mz), (.098, .062, .062), PAINT, rings)
+        chassis.blob((side * mx, my + .050, mz + .002), (.084, .026, .050), GLASS, rings)
+        chassis.blob((side * (mx - .120), my - .005, mz - .045), (.085, .030, .018), DARK, max(3, rings - 3))
         if level < 2:
-            x = ks.cast(0, side, .47, .862)[0][0]
-            chassis.blob((x + side * .010, .47, .862), (.014, .092, .013), PAINT, 4)
-    # Short roof spoiler with a high brake light.
+            for hy, hz in car.HANDLES:
+                x = ks.cast(0, side, hy, hz)[0][0]
+                chassis.blob((x + side * .010, hy, hz), (.014, .092, .013), PAINT, 4)
+    # Roof or deck spoiler with a high brake light.
+    half, y0, tip, at, lift = car.SPOILER
     wing = parts["spoiler"]
-    xs = np.linspace(-.50, .50, (17, 9, 5)[level])
-    rows = []
+    xs = np.linspace(-half, half, (17, 9, 5)[level])
+    rows, reach = [], (tip - y0) / .275
     for x in xs:
-        k = abs(x) / .50
-        z = ks.cast(2, 1, x, 1.30)[0][2]
-        y1 = 1.545 - .10 * k ** 3
-        rows.append([(x, 1.27, z + .004), (x, 1.40, z + .004 - .012), (x, y1, z - .020), (x, y1 - .004, z - .040), (x, 1.36, z - .050), (x, 1.27, z - .035)])
+        k = abs(x) / half
+        z = ks.cast(2, 1, x, at)[0][2]
+        y1 = tip - .10 * k ** 3
+        rows.append([(x, y0, z + .004), (x, y0 + .13 * reach, z - .008 + lift * .35), (x, y1, z - .020 + lift), (x, y1 - .004, z - .040 + lift), (x, y0 + .09 * reach, z - .050), (x, y0, z - .035)])
     rows = np.array(rows)
     m = rows.shape[1]
     wn = []
@@ -419,13 +411,14 @@ def details(level, parts):
     wing.add(rows.reshape(-1, 3), [g for g in f if g[0] % m >= 2], DARK, wn)
     wing.add(rows[0], [list(range(m))], PAINT)
     wing.add(rows[-1], [list(range(m))[::-1]], PAINT)
-    z = float(ks.TOP(1.30))
-    wing.box(-.13, .13, 1.535, 1.547, z - .036, z - .024, TAILM)
+    z = float(ks.TOP(at)) + lift
+    wing.box(-.13, .13, tip - .010, tip + .002, z - .036, z - .024, TAILM)
 
     eng = parts["engine"]
-    eng.box(-.32, .22, -1.46, -1.08, .36, .66, ALLOY)
-    eng.box(.22, .44, -1.40, -1.14, .34, .54, ALLOY)
-    eng.box(-.28, .18, -1.42, -1.12, .66, .70, ORANGE)
+    dy = car.ENGINE_Y
+    eng.box(-.32, .22, dy - .18, dy + .20, .36, .66, ALLOY)
+    eng.box(.22, .44, dy - .12, dy + .14, .34, .54, ALLOY)
+    eng.box(-.28, .18, dy - .14, dy + .16, .66, .70, ORANGE)
     if level == 2:
         return
 
@@ -443,23 +436,7 @@ def details(level, parts):
         front.f[-1] = orient(front, front.f[-1])
         front.f[-2] = orient(front, front.f[-2])
 
-    for k in range(4):                                     # slats, offset side
-        z0 = .305 + k * .052
-        t = (z0 - .262) / .253
-        span = np.linspace(-.045 + .065 * t + .012, .46 + .10 * t - .018, 7 if level == 0 else 4)
-        for s, e in zip(span, span[1:]):
-            bar((s, z0), (e, z0), .010, .010, .016, ALLOY if k == 3 else DARK)
-    if level == 0:                                         # honeycomb side
-        r, rows_z = .026, 8
-        for row in range(rows_z):
-            for col in range(15):
-                cx = -.56 + col * r * math.sqrt(3) + (row % 2) * r * math.sqrt(3) / 2
-                cz = .285 + row * r * 1.5
-                h = [(cx + r * math.cos(math.radians(30 + 60 * i)), cz + r * math.sin(math.radians(30 + 60 * i))) for i in range(6)]
-                for i in (0, 1, 2):
-                    s, e = h[i], h[i + 1]
-                    if inside(GRILLE_HEX, *s) and inside(GRILLE_HEX, *e):
-                        bar(s, e, .0045, .012, .012, ALLOY)
+    car.nose(level, bar, inside, ALLOY, DARK)
     for x in (-.36, -.18, 0, .18, .36):                    # diffuser fins
         q = ks.cast(1, 1, x, .27)[0]
         parts["bumper_rear"].box(x - .006, x + .006, q[1] - .05, q[1] + .004, .20, .35, DARK)
@@ -473,41 +450,44 @@ def orient(part, face):
 
 def wheels(level, parts):
     seg = (44, 24, 12)[level]
-    for tag, side, cy in (("FL", 1, -1.26), ("FR", -1, -1.26), ("RL", 1, 1.26), ("RR", -1, 1.26)):
-        c = (side * TRACK_X, cy, ks.WHEEL_R)
+    g = ks.WHEEL_R / .30                                    # profiles are drawn for a 0.30 m wheel
+    ring = lambda prof: [(x * g, r * g) for x, r in prof]
+    for tag, side, cy in (("FL", 1, ks.AXLES[0]), ("FR", -1, ks.AXLES[0]), ("RL", 1, ks.AXLES[1]), ("RR", -1, ks.AXLES[1])):
+        c = (side * car.TRACK_X, cy, ks.WHEEL_R)
         w = parts["wheel_" + tag] = Part(c)
         tire = [(-.090, .215), (.090, .215), (.096, .245), (.092, .278), (.078, .295), (.055, .30), (-.055, .30), (-.078, .295), (-.092, .278), (-.096, .245)]
         if level == 2:
             tire = [(-.090, .215), (.096, .215), (.090, .285), (.070, .30), (-.070, .30), (-.096, .285)]
-        w.lathe(tire, side, c, seg, RUBBER)
-        w.lathe([(-.085, .190), (.060, .190), (.088, .208), (.088, .222), (-.085, .222)], side, c, seg, ALLOY)
-        w.lathe([(-.02, .001), (.012, .001), (.012, .195), (-.02, .195)], side, c, seg, DARK)
-        w.lathe([(.01, .001), (.074, .001), (.070, .030), (.052, .052), (.01, .052)], side, c, max(10, seg // 2), ALLOY)
-        for k in range(5):                                 # five split spokes
-            for twin in ((-1, 1) if level < 2 else (0,)):
-                t = 2 * math.pi * k / 5 + math.pi / 2
+        w.lathe(ring(tire), side, c, seg, RUBBER)
+        w.lathe(ring([(-.085, .190), (.060, .190), (.088, .208), (.088, .222), (-.085, .222)]), side, c, seg, ALLOY)
+        w.lathe(ring([(-.02, .001), (.012, .001), (.012, .195), (-.02, .195)]), side, c, seg, DARK)
+        w.lathe(ring([(.01, .001), (.074, .001), (.070, .030), (.052, .052), (.01, .052)]), side, c, max(10, seg // 2), ALLOY)
+        for k in range(car.SPOKES):
+            for twin in ((-1, 1) if level < 2 and car.SPLIT else (0,)):
+                t = 2 * math.pi * k / car.SPOKES + math.pi / 2
                 sect = []
                 for r, off, half, x in ((.036, .012, .016, .068), (.12, .028, .0145, .068), (.204, .046, .018, .080)):
                     if twin == 0:
-                        half, off = half * 2.2, 0
+                        half, off = half * (2.2 if car.SPLIT else car.SPOKE_WIDTH), 0
+                    r, off, half, x = r * g, off * g, half * g, x * g
                     d, n = (math.cos(t), math.sin(t)), (-math.sin(t), math.cos(t))
-                    mid = lambda g, h: (c[0] + side * h, c[1] + d[0] * r + n[0] * (twin * off + g), c[2] + d[1] * r + n[1] * (twin * off + g))
+                    mid = lambda e, h: (c[0] + side * h, c[1] + d[0] * r + n[0] * (twin * off + e), c[2] + d[1] * r + n[1] * (twin * off + e))
                     sect.append([mid(-half, .018), mid(half, .018), mid(half, x - .010), mid(half * .55, x), mid(-half * .55, x), mid(-half, x - .010)])
                 v = [q for s in sect for q in s]
                 f = [[i * 6 + j, i * 6 + (j + 1) % 6, (i + 1) * 6 + (j + 1) % 6, (i + 1) * 6 + j] for i in range(2) for j in range(1, 6)]
                 o = np.array(c)
                 good = []
-                for g in f:
-                    q = np.array([v[i] for i in g])
-                    i0 = 0 if g[0] < 6 else 1
+                for face in f:
+                    q = np.array([v[i] for i in face])
+                    i0 = 0 if face[0] < 6 else 1
                     centre = np.array(sect[i0] + sect[i0 + 1]).mean(0)
                     nn = np.cross(q[1] - q[0], q[2] - q[0])
-                    good.append(g if nn @ (q.mean(0) - centre) > 0 else g[::-1])
+                    good.append(face if nn @ (q.mean(0) - centre) > 0 else face[::-1])
                 w.add(v, good, ALLOY)
         b = parts["brake_" + tag] = Part(c)
-        b.lathe([(-.055, .03), (-.030, .03), (-.030, .155), (-.055, .155)], side, c, max(12, seg // 2), ALLOY)
+        b.lathe(ring([(-.055, .03), (-.030, .03), (-.030, .155), (-.055, .155)]), side, c, max(12, seg // 2), ALLOY)
         ang = 0 if cy > 0 else math.pi
-        b.box(c[0] + side * -.075, c[0] + side * -.022, cy + .10 * math.cos(ang) - .035, cy + .10 * math.cos(ang) + .035 + .03 * math.cos(ang), .245, .355, ORANGE)
+        b.box(c[0] + side * -.075 * g, c[0] + side * -.022 * g, cy + g * (.10 * math.cos(ang) - .035), cy + g * (.10 * math.cos(ang) + .035 + .03 * math.cos(ang)), .245 * g, .355 * g, ORANGE)
 
 
 def finish_part(name, part, level):
@@ -530,7 +510,7 @@ def finish_part(name, part, level):
         flat = tuple(draft.polygons[t.polygon_index].normal)
         tris.append((list(t.vertices), m, [flat] * 3 if n is None else [n[i - start] for i in t.loops]))
         at = [part.v[i] for i in t.vertices]
-        uvs += kt.tire_uv(at, part.pivot) if m is RUBBER else kt.atlas_uv(at, flat, m in (LAMP, TAILM))
+        uvs += kt.tire_uv(at, part.pivot, ks.WHEEL_R / .30) if m is RUBBER else kt.atlas_uv(at, flat, m in (LAMP, TAILM))
     bpy.data.meshes.remove(draft)
     part.f = tris
     mesh.from_pydata([Vector(v) - piv for v in part.v], [], [f[0] for f in part.f])
@@ -551,13 +531,8 @@ def finish_part(name, part, level):
     return o
 
 
-PIVOTS = {"chassis": (0, 0, 0), "cabin": (0, 0, 0), "roof": (0, 0, 0), "hood": (0, -.92, 1.02), "bumper_front": (0, -1.615, .46),
-          "bumper_rear": (0, 1.66, .46), "lights_front": (0, -1.80, .70), "lights_rear": (0, 1.78, .90), "spoiler": (0, 1.27, 1.43),
-          "engine": (0, -1.28, .5)}
-
-
 def build(level):
-    parts = {k: Part(v) for k, v in PIVOTS.items()}
+    parts = {k: Part(v) for k, v in car.PIVOTS.items()}
     body(level, parts)
     details(level, parts)
     wheels(level, parts)
@@ -596,16 +571,17 @@ def render(folder):
     scene.view_settings.view_transform = "Standard"
     scene.render.resolution_x, scene.render.resolution_y = 960, 540
     os.makedirs(folder, exist_ok=True)
-    mid = Vector((0, -.085, .68))
-    views = {"front34": ((3.6, -5.2, 1.7), 50), "rear34": ((3.8, 4.9, 1.9), 50), "side": ((8, -.085, .74), 0), "front": ((0, -9, .74), 0),
-             "rear": ((0, 9, .74), 0), "top": ((0, -.085, 9), 0)}
+    centre = (ks.FRONT + ks.REAR) / 2
+    mid = Vector((0, centre, .68))
+    views = {"front34": ((3.6, -5.2, 1.7), 50), "rear34": ((3.8, 4.9, 1.9), 50), "side": ((8, centre, .74), 0), "front": ((0, -9, .74), 0),
+             "rear": ((0, 9, .74), 0), "top": ((0, centre, 9), 0)}
     for name, (loc, lens) in views.items():
         cam.location = loc
         cam.data.type = "PERSP" if lens else "ORTHO"
         if lens:
             cam.data.lens = lens
-        cam.data.ortho_scale = 4.5
-        target = mid if lens else Vector((0, -.085, .74))
+        cam.data.ortho_scale = ks.LENGTH + .57
+        target = mid if lens else Vector((0, centre, .74))
         cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
         if name == "top":
             cam.rotation_euler = (0, 0, math.pi / 2)
@@ -622,9 +598,10 @@ report["lod_tris"] = [sum(len(q.vertices) - 2 for o in lod for q in o.data.polyg
 rvk.export_unity(a.output)
 if a.textures:
     folder = os.path.abspath(a.textures)
-    lamps = [q for poly in (LAMP_HI_DRL, LAMP_LO_DRL) for q in (poly, mirror(poly))]
-    atlas = kt.car_atlas(lods[0], [TAIL_LAMP, mirror(TAIL_LAMP)], lamps, os.path.join(folder, "rvk_vehicle_kairo_c1_atlas.png"))
-    tread = kt.tire(os.path.join(folder, "rvk_vehicle_kairo_c1_tire.png"))
+    lamps = [q for poly in car.DRLS for q in (poly, mirror(poly))]
+    atlas = kt.car_atlas(lods[0], [car.TAIL_LAMP, mirror(car.TAIL_LAMP)], lamps, os.path.join(folder, PREFIX + "atlas.png"))
+    # Every car shares the tire texture kept with the Kairo.
+    tread = kt.tire(os.path.join(folder if a.car == "kairo_c1" else bpy.app.tempdir, "rvk_vehicle_kairo_c1_tire.png"))
     for m, image in ((PAINT, atlas), (TAILM, atlas), (LAMP, atlas), (RUBBER, tread)):
         nodes, links = m.node_tree.nodes, m.node_tree.links
         tex, mix = nodes.new("ShaderNodeTexImage"), nodes.new("ShaderNodeVectorMath")

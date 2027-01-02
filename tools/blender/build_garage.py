@@ -15,7 +15,7 @@ import numpy as np
 from mathutils import Vector
 
 import garage_materials as gm
-import kairo_textures as kt
+import car_textures as kt
 import rvk_common as rvk
 import rvk_scenery as kit
 from rvk_scenery import box, lathe, material, panorama, place, prism, setup_cycles, sweep, tube, world
@@ -384,8 +384,8 @@ for part, groups in GROUPS.items():
     if part != "floor":
         kit.unwrap(parts[part])
     kit.clear_geometry()
-# The floor fills half of the view: a planar map of just the visible area keeps it sharp.
-FLOOR_X, FLOOR_Y = (-5.4, 14.25), (-7.0, 5.0)
+# The floor fills half of the view: a planar map of just the area seen from the menu and the dyno keeps it sharp.
+FLOOR_X, FLOOR_Y = (-8.1, 14.25), (-7.0, 5.0)
 plane = parts["floor"].data
 layer = plane.uv_layers.new()
 for loop in plane.loops:

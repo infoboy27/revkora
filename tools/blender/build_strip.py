@@ -14,7 +14,7 @@ import numpy as np
 from mathutils import Vector
 
 import garage_materials as gm
-import kairo_textures as kt
+import car_textures as kt
 import rvk_common as rvk
 import rvk_scenery as kit
 from rvk_scenery import box, material, place, prism, tube

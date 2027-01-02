@@ -1,4 +1,7 @@
-"""Kairo C1 body as one implicit surface: car-space metres, front -Y, up +Z. Only numpy, no Blender API."""
+"""Car body as one implicit surface: car-space metres, front -Y, up +Z. Only numpy, no Blender API.
+
+Defaults describe the Kairo C1; a module in cars/ replaces any upper-case name here through configure().
+"""
 import numpy as np
 
 FRONT, REAR, LENGTH, WIDTH, HEIGHT = -2.05, 1.88, 3.93, 1.72, 1.48
@@ -47,26 +50,52 @@ TAIL = curve((.15, 1.76), (.26, 1.84), (.44, 1.88), (.60, 1.872), (.68, 1.835), 
 FLOOR = curve((-2.05, .20), (-1.6, .17), (1.5, .17), (1.88, .24))
 
 
+CREASE = (.44, .13, -.9, .9)                     # height, rise, from y, to y
+DOOR_Y = (-.92, -.70, .62, .86)                  # door hollow fades in and out between these
+COWL = (-.84, -.95)
+BOW = (.84, .16, .10)                            # nose sweep: half width, quadratic, sixth power
+CORE = ((-.42, -1.50, .48), (.42, 1.28, .72))    # every surface point is visible from this inner box
+
+
+def BELT(y, z):
+    """Raises the height profile towards the tail."""
+    return .10 * step(-.8, 1.3, y) * step(.78, .98, z)
+
+
+def PINCH(y, z):
+    return .05 * step(.5, 1.55, y) * step(1.0, 1.2, z)
+
+
+def BULGE(x, y):
+    return .010 * step(.50, .42, x) * step(-1.85, -1.6, y) * step(-.82, -.95, y)
+
+
+def configure(car):
+    """Takes the upper-case names a car module defines for this file."""
+    for name in list(globals()):
+        if name.isupper() and hasattr(car, name):
+            globals()[name] = getattr(car, name)
+
+
 def crease(y):
     """Height of the rising lower door crease."""
-    return .44 + .13 * step(-.9, .9, y)
+    return CREASE[0] + CREASE[1] * step(CREASE[2], CREASE[3], y)
 
 
 def field(p, inset=0.0, hood_drop=0.0):
     """Signed value, negative inside. `inset` shrinks the body; `hood_drop` lowers the skin under the hood."""
     x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
-    h = z - .10 * step(-.8, 1.3, y) * step(.78, .98, z)          # rising belt line
-    half = PLAN(y) - TUCK(h) - .05 * step(.5, 1.55, y) * step(1.0, 1.2, z)
+    half = PLAN(y) - TUCK(z - BELT(y, z)) - PINCH(y, z)
     for cy in AXLES:                                             # wheel-arch flares
         r = np.hypot(y - cy, z - WHEEL_R)
-        half = half + .020 * np.exp(-((r - .395) / .075) ** 2)
-    door = step(-.92, -.70, y) * (1 - step(.62, .86, y))
+        half = half + .020 * np.exp(-((r - ARCH_R - .030) / .075) ** 2)
+    door = step(DOOR_Y[0], DOOR_Y[1], y) * (1 - step(DOOR_Y[2], DOOR_Y[3], y))
     half = half - .030 * door * step(crease(y) + .035, crease(y) - .045, z) * step(.22, .36, z)
-    top = TOP(y) - CROWN(y) * x * x + .010 * step(.50, .42, x) * step(-1.85, -1.6, y) * step(-.82, -.95, y)
-    top = top - hood_drop * step(-.84, -.95, y)
+    top = TOP(y) - CROWN(y) * x * x + BULGE(x, y)
+    top = top - hood_drop * step(COWL[0], COWL[1], y)
     slope = (TOP(y + .01) - TOP(y - .01)) / .02
-    bow = (x / .84) ** 2
-    nose = NOSE(z) + .16 * bow + .10 * bow ** 3
+    bow = (x / BOW[0]) ** 2
+    nose = NOSE(z) + BOW[1] * bow + BOW[2] * bow ** 3
     tail = TAIL(z) - .07 * bow - .07 * bow ** 3
     f = smax((z - top) / np.sqrt(1 + slope ** 2), x - half, .075)
     f = smax(f, (nose - y) * .92, .05)
@@ -91,8 +120,8 @@ def relax(p, steps=3):
 
 def grid(ny, nx, nz, **kw):
     """Quad box grid cast outwards from an inner core onto the surface."""
-    ax = [np.linspace(-.8, .8, nx + 1), np.linspace(-1.98, 1.80, ny + 1), np.linspace(.20, 1.25, nz + 1)]
-    lo, hi = np.array([-.42, -1.50, .48]), np.array([.42, 1.28, .72])
+    ax = [np.linspace(-.8, .8, nx + 1), np.linspace(FRONT + .07, REAR - .08, ny + 1), np.linspace(.20, 1.25, nz + 1)]
+    lo, hi = np.array(CORE)
     index, pts, faces = {}, [], []
 
     def vert(i, j, k):
@@ -128,7 +157,7 @@ def grid(ny, nx, nz, **kw):
 def cast(axis, sign, u, v):
     """Surface point seen from outside along +/-axis. (u, v) are the other two coordinates in axis order."""
     u, v = np.broadcast_arrays(np.atleast_1d(np.asarray(u, float)), np.atleast_1d(np.asarray(v, float)))
-    start = {0: 0.0, 1: -1.4 if sign < 0 else 1.2, 2: .7}[axis]
+    start = {0: 0.0, 1: CORE[0][1] + .1 if sign < 0 else CORE[1][1] - .08, 2: .7}[axis]
     others = [i for i in range(3) if i != axis]
     a, b = np.zeros(len(u)), np.full(len(u), 1.6)
     p = np.zeros((len(u), 3))
