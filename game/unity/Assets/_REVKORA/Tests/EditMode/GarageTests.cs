@@ -189,6 +189,12 @@ namespace Revkora.Tests.EditMode
                 Assert.Less(front.x, 0);
                 Assert.AreEqual(0.3f, front.y, 0.01f);
 
+                foreach (var r in car.GetComponentsInChildren<MeshRenderer>(true))
+                    foreach (var material in r.sharedMaterials.Where(m => m.name == "rvk_paint_silver" || m.name == "rvk_rubber"))
+                        Assert.NotNull(material.GetTexture("_BaseMap"), r.name);
+                var paint = car.GetComponentsInChildren<MeshFilter>(true).First(f => f.name.EndsWith("hood_lod2")).sharedMesh;
+                Assert.IsTrue(paint.uv.All(uv => uv.x >= 0 && uv.x <= 1 && uv.y >= 0 && uv.y <= 1));
+
                 var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 Assert.IsTrue(visual.FitPart("spoiler", part));
                 Assert.IsFalse(visual.FitPart("missing", part));

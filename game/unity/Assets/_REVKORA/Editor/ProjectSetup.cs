@@ -166,6 +166,8 @@ namespace Revkora.Editor
                 q.FindPropertyRelative("name").stringValue = levels[i].Item1;
                 q.FindPropertyRelative("customRenderPipeline").objectReferenceValue = assets[i];
                 q.FindPropertyRelative("vSyncCount").intValue = 1;
+                // Low halves render resolution already; halving the single car atlas too would smear the shut lines.
+                q.FindPropertyRelative("globalTextureMipmapLimit").intValue = 0;
                 q.FindPropertyRelative("excludedTargetPlatforms").arraySize = 0;
             }
             quality.FindProperty("m_CurrentQuality").intValue = 2;
@@ -216,13 +218,15 @@ namespace Revkora.Editor
             importer.importAnimation = importer.importCameras = importer.importLights = false;
             importer.animationType = ModelImporterAnimationType.None;
             // FBX drops metallic and emission strength, so the car uses project materials matched by name.
-            CarMaterial(importer, "rvk_paint_silver", "#9AA3AB", 0.75f, 0.72f);
+            var atlas = CarTexture("atlas", TextureWrapMode.Clamp, 2048);
+            var tire = CarTexture("tire", TextureWrapMode.Repeat, 256);
+            CarMaterial(importer, "rvk_paint_silver", "#9AA3AB", 0.75f, 0.72f, 0, atlas);
             CarMaterial(importer, "rvk_trim_carbon", "#11151B", 0, 0.35f);
             CarMaterial(importer, "rvk_glass", "#0B0F14", 0.1f, 0.95f);
-            CarMaterial(importer, "rvk_rubber", "#15171A", 0, 0.15f);
+            CarMaterial(importer, "rvk_rubber", "#2B2E32", 0, 0.15f, 0, tire);
             CarMaterial(importer, "rvk_alloy", "#A7AFB6", 0.9f, 0.7f);
-            CarMaterial(importer, "rvk_lamp_front", "#D6E4EF", 0, 0.8f, 1.4f);
-            CarMaterial(importer, "rvk_lamp_rear", "#C2272B", 0, 0.8f, 0.55f);
+            CarMaterial(importer, "rvk_lamp_front", "#D6E4EF", 0, 0.8f, 1.4f, atlas);
+            CarMaterial(importer, "rvk_lamp_rear", "#C2272B", 0, 0.8f, 0.55f, atlas);
             CarMaterial(importer, "rvk_accent", "#F97316", 0.2f, 0.6f);
             importer.SaveAndReimport();
 
@@ -249,7 +253,28 @@ namespace Revkora.Editor
             return prefab;
         }
 
-        private static void CarMaterial(ModelImporter importer, string name, string hex, float metallic, float smoothness, float emission = 0)
+        /// <summary>Textures multiply the material colour, so paint colours keep working. Phones get at most 1024 px.</summary>
+        private static Texture2D CarTexture(string name, TextureWrapMode wrap, int size)
+        {
+            string path = Root + $"Art/Vehicles/KairoC1/{PartPrefix}{name}.png";
+            var texture = (TextureImporter)AssetImporter.GetAtPath(path);
+            texture.textureType = TextureImporterType.Default;
+            texture.sRGBTexture = texture.mipmapEnabled = true;
+            texture.alphaSource = TextureImporterAlphaSource.None;
+            texture.wrapMode = wrap;
+            texture.filterMode = FilterMode.Bilinear;
+            texture.anisoLevel = 4;
+            texture.maxTextureSize = size;
+            foreach (var (platform, format) in new[] { ("Android", TextureImporterFormat.ETC2_RGB4), ("iPhone", TextureImporterFormat.ASTC_6x6) })
+                texture.SetPlatformTextureSettings(new TextureImporterPlatformSettings
+                {
+                    name = platform, overridden = true, maxTextureSize = Mathf.Min(size, 1024), format = format
+                });
+            texture.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        private static void CarMaterial(ModelImporter importer, string name, string hex, float metallic, float smoothness, float emission = 0, Texture2D map = null)
         {
             ColorUtility.TryParseHtmlString(hex, out var color);
             var material = LoadOrCreate(Root + $"Art/Vehicles/KairoC1/{name}.mat", () =>
@@ -266,6 +291,12 @@ namespace Revkora.Editor
                 }
                 return m;
             });
+            if (map != null && material.GetTexture("_BaseMap") == null)
+            {
+                material.SetTexture("_BaseMap", map);
+                if (emission > 0) material.SetTexture("_EmissionMap", map);
+                EditorUtility.SetDirty(material);
+            }
             importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), name), material);
         }
 

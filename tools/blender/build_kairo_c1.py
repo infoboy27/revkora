@@ -14,6 +14,7 @@ import numpy as np
 from mathutils import Vector
 
 import kairo_surface as ks
+import kairo_textures as kt
 import rvk_common as rvk
 
 p = argparse.ArgumentParser(prog="build_kairo_c1.py")
@@ -21,6 +22,7 @@ p.add_argument("output")
 p.add_argument("--blend")
 p.add_argument("--preview", help="folder for review renders")
 p.add_argument("--report")
+p.add_argument("--textures", help="folder for the atlas and tire PNGs")
 a = p.parse_args(rvk.script_args())
 
 PREFIX, TRACK_X = "rvk_vehicle_kairo_c1_", 0.76
@@ -48,7 +50,7 @@ def material(name, hex_color, metallic, roughness, emission=0.0):
 PAINT = material("paint_silver", "#B9C2CA", 0.6, 0.35)
 DARK = material("trim_carbon", "#11151B", 0.0, 0.7)
 GLASS = material("glass", "#202833", 0.1, 0.08)
-RUBBER = material("rubber", "#15171A", 0.0, 0.9)
+RUBBER = material("rubber", "#2B2E32", 0.0, 0.9)
 ALLOY = material("alloy", "#8D969E", 0.9, 0.3)
 LAMP = material("lamp_front", "#D6E4EF", 0.0, 0.2, 1.5)
 TAILM = material("lamp_rear", "#E25D60", 0.0, 0.3, 1.0)
@@ -328,7 +330,7 @@ def body(level, parts):
         work.setdefault((spec[0], spec[1], f[group], under), (spec, under, []))[2].append([v.index for v in f.verts])
     bm.free()
     for spec, under, fs in work.values():
-        panel(parts[spec[0]], co, nor, fs, DARK if under else spec[2], spec[3], .0016)
+        panel(parts[spec[0]], co, nor, fs, DARK if under else spec[2], spec[3], .0016 if level == 0 else 0)
 
 
 def panel(part, co, nor, faces, mat, recess, gap):
@@ -365,6 +367,9 @@ def panel(part, co, nor, faces, mat, recess, gap):
         v = np.concatenate([skin, outer])
         part.add(v, [[e, s, s + len(q), e + len(q)] for s, e in rim], DARK)
     else:
+        if not gap:                                        # lower LODs draw shut lines in the atlas; only the arches keep a lip
+            hub = np.minimum(*[np.hypot(q[:, 1] - cy, q[:, 2] - ks.WHEEL_R) for cy in ks.AXLES])
+            rim = [(s, e) for s, e in rim if back[s, 0] == np.sign(q[s, 0]) * .56 and back[e, 0] == np.sign(q[e, 0]) * .56 and min(hub[s], hub[e]) < .5]
         v = np.concatenate([outer, back])
         part.add(v, [[e, s, s + len(q), e + len(q)] for s, e in rim], DARK)
 
@@ -516,12 +521,16 @@ def finish_part(name, part, level):
     draft = bpy.data.meshes.new("draft")
     draft.from_pydata([Vector(v) - piv for v in part.v], [], [f[0] for f in part.f])
     draft.calc_loop_triangles()
-    tris = []
+    tris, uvs = [], []
     for t in draft.loop_triangles:
+        if t.area < 1e-9:
+            continue
         _, m, n = part.f[t.polygon_index]
         start = draft.polygons[t.polygon_index].loop_start
         flat = tuple(draft.polygons[t.polygon_index].normal)
         tris.append((list(t.vertices), m, [flat] * 3 if n is None else [n[i - start] for i in t.loops]))
+        at = [part.v[i] for i in t.vertices]
+        uvs += kt.tire_uv(at, part.pivot) if m is RUBBER else kt.atlas_uv(at, flat, m in (LAMP, TAILM))
     bpy.data.meshes.remove(draft)
     part.f = tris
     mesh.from_pydata([Vector(v) - piv for v in part.v], [], [f[0] for f in part.f])
@@ -538,13 +547,7 @@ def finish_part(name, part, level):
     o = bpy.data.objects.new(f"{PREFIX}{name}_lod{level}", mesh)
     bpy.context.scene.collection.objects.link(o)
     o.location = piv
-    bpy.context.view_layer.objects.active = o
-    o.select_set(True)
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.005)
-    bpy.ops.object.mode_set(mode="OBJECT")
-    o.select_set(False)
+    mesh.uv_layers.new(name="UVMap").data.foreach_set("uv", [c for uv in uvs for c in uv])
     return o
 
 
@@ -616,9 +619,22 @@ def render(folder):
 
 report = rvk.inspect(rvk.meshes(), "hero")
 report["lod_tris"] = [sum(len(q.vertices) - 2 for o in lod for q in o.data.polygons) for lod in lods]
+rvk.export_unity(a.output)
+if a.textures:
+    folder = os.path.abspath(a.textures)
+    lamps = [q for poly in (LAMP_HI_DRL, LAMP_LO_DRL) for q in (poly, mirror(poly))]
+    atlas = kt.car_atlas(lods[0], [TAIL_LAMP, mirror(TAIL_LAMP)], lamps, os.path.join(folder, "rvk_vehicle_kairo_c1_atlas.png"))
+    tread = kt.tire(os.path.join(folder, "rvk_vehicle_kairo_c1_tire.png"))
+    for m, image in ((PAINT, atlas), (TAILM, atlas), (LAMP, atlas), (RUBBER, tread)):
+        nodes, links = m.node_tree.nodes, m.node_tree.links
+        tex, mix = nodes.new("ShaderNodeTexImage"), nodes.new("ShaderNodeVectorMath")
+        tex.image, mix.operation = image, "MULTIPLY"
+        bsdf = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
+        mix.inputs[1].default_value = bsdf.inputs["Base Color"].default_value[:3]
+        links.new(tex.outputs[0], mix.inputs[0])
+        links.new(mix.outputs[0], bsdf.inputs["Base Color"])
 if a.preview:
     render(a.preview)
-rvk.export_unity(a.output)
 if a.blend:
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(a.blend), compress=True)
 rvk.finish(report, a.report)
