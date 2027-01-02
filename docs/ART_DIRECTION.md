@@ -6,8 +6,8 @@ Charcoal #11151B, asphalt #202833, warm orange #F97316, ice #D6E4EF, success #2E
 
 ## Original vehicles (working names, subject to clearance)
 Kairo C1: compact FWD hatch, upright wedge profile, distinct asymmetric grille absent badges, invented lamp signatures; neutral silver.
-Kairo R6: RWD coupe with a long hood and short deck, broad rear haunches, full-width dark slot and hollow rectangular light loops; no recognizable body copied. Heavier 3.8 L car than first planned, so it can enter Muscle. Owner approval of the design pending.
-Vektor Aster: AWD sports sedan, four doors, thin upper slit, slim blade lamps, vertical corner vents and a full-width tail light. Owner approval of the design pending.
+Kairo R6 (second design): RWD coupe with a pointed nose, fanned double light lines front and rear, an intake split by a painted slash and a long liftback glass. The first design, with a full-width dark slot and hollow light loops, was dropped because it recalled existing muscle cars. Owner approval of the new design pending.
+Vektor Aster (second design): AWD sports sedan, four doors, upright light blades on all four corners, thin upper slit, rising window line and a tall deck. Owner approval of the new design pending.
 Vektor Aster (working name): AWD sport sedan, original squared arches, simple geometric headlamp/taillamp motif.
 Additional silhouettes after scope gate only. Do not directly derive from a branded single car, logos, recognizable body kit or protected trade dress. Create distinctive silhouette, optics, grille, windows and proportions; review originality.
 

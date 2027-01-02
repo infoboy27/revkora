@@ -90,7 +90,7 @@ def field(p, inset=0.0, hood_drop=0.0):
         r = np.hypot(y - cy, z - WHEEL_R)
         half = half + .020 * np.exp(-((r - ARCH_R - .030) / .075) ** 2)
     door = step(DOOR_Y[0], DOOR_Y[1], y) * (1 - step(DOOR_Y[2], DOOR_Y[3], y))
-    half = half - .030 * door * step(crease(y) + .035, crease(y) - .045, z) * step(.22, .36, z)
+    half = half - .030 * door * step(crease(y) + .055, crease(y) - .085, z) * step(.22, .36, z)
     top = TOP(y) - CROWN(y) * x * x + BULGE(x, y)
     top = top - hood_drop * step(COWL[0], COWL[1], y)
     slope = (TOP(y + .01) - TOP(y - .01)) / .02

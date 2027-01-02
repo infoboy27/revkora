@@ -32,8 +32,8 @@ if ($SoakMinutes) {
         $level = $battery -match 'level: (\d+)' ? $Matches[1] : ''
         $heat = $battery -match 'temperature: (\d+)' ? [int]$Matches[1] / 10 : 0
         [string]::Format([cultureinfo]::InvariantCulture, '{0:0.0},{1:0.0},{2},{3:0}', ((Get-Date) - $begin).TotalMinutes, $heat, $level, $pss) | Add-Content "$out\device.csv"
-        if (-not (& $adb shell pidof $id)) { break }
         Start-Sleep 60
+        if (-not (& $adb shell pidof $id)) { break }
     }
 }
 do { Start-Sleep 2; $result = & $adb shell cat "$remote/result.txt" 2>$null } until ($result -match '^ok=' -or (Get-Date) -gt $limit)

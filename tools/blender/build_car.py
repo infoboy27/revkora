@@ -25,6 +25,7 @@ p.add_argument("--blend")
 p.add_argument("--preview", help="folder for review renders")
 p.add_argument("--report")
 p.add_argument("--textures", help="folder for the atlas and tire PNGs")
+p.add_argument("--wheels", action="store_true", help="export the shared wheel styles instead of a car")
 a = p.parse_args(rvk.script_args())
 
 PREFIX = f"rvk_vehicle_{a.car}_"
@@ -295,7 +296,7 @@ def body(level, parts):
             tag(BACK, poly, ("bumper_rear", "reflector", TAILM, .004))
     if fine:                                               # mesh edges follow the door crease, or it shades as ripples
         ys = np.linspace(ks.DOOR_Y[0] - .03, ks.DOOR_Y[3] + .04, 12)
-        for offset in (.035, -.005, -.045):
+        for offset in (.055, .020, -.015, -.050, -.085):
             cut(bm, SIDE, [(float(y), float(ks.crease(y)) + offset) for y in ys], closed=False)
     for cy in ks.AXLES:
         tag(SIDE, arch(cy, (25, 17, 11)[level]), None)
@@ -538,6 +539,20 @@ def build(level):
     wheels(level, parts)
     return [finish_part(k, v, level) for k, v in parts.items()]
 
+
+# Wheel styles any car can fit: spokes, twin spokes, width. Drawn at 0.30 m; the game scales them to each car.
+WHEELS = {"five": (5, False, 1.75), "ten": (10, False, 1.0), "turbine": (18, False, .62), "trident": (3, False, 3.1), "twin7": (7, True, 1)}
+if a.wheels:
+    PREFIX, ks.WHEEL_R = "rvk_wheel_", .30
+    for style, (car.SPOKES, car.SPLIT, car.SPOKE_WIDTH) in WHEELS.items():
+        for level in range(3):
+            made = {}
+            wheels(level, made)
+            for side in "LR":
+                finish_part(f"{style}_{side}", made["wheel_F" + side], level)
+    rvk.export_unity(a.output)
+    print("wheels", len(bpy.data.objects))
+    sys.exit(0)
 
 lods = [build(i) for i in range(3)]
 bpy.context.view_layer.update()
