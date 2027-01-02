@@ -3,7 +3,47 @@ guid: d1192e9cafe8ef044b050cb8ec2d415c
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: rvk_accent
+    second: {fileID: 2100000, guid: 692bfee0936999047b3d1dd0f0541307, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: rvk_alloy
+    second: {fileID: 2100000, guid: bac2d6d0f89c0bf40b11e4e9d359db17, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: rvk_glass
+    second: {fileID: 2100000, guid: 1ac63ff7cf8c3104794d20093b496075, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: rvk_lamp_front
+    second: {fileID: 2100000, guid: 9e8a6663b3fe4d144a6a8990ed63f58d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: rvk_lamp_rear
+    second: {fileID: 2100000, guid: dc4690ab776fcd34b972141b7ef95ab2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: rvk_paint_silver
+    second: {fileID: 2100000, guid: afb8d9873cd715c41a0d36db9b1ded86, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: rvk_rubber
+    second: {fileID: 2100000, guid: 3a1beffb8663b814d877cc23fbe361fa, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: rvk_trim_carbon
+    second: {fileID: 2100000, guid: f6dbc9e9d5c0b584cb0afb0a9b3fc328, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

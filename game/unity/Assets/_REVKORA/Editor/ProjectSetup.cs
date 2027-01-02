@@ -127,7 +127,17 @@ namespace Revkora.Editor
                 urp.renderScale = scale;
                 urp.msaaSampleCount = msaa;
                 urp.shadowDistance = shadows;
+                // Only High targets desktop. Phones pay for HDR in memory bandwidth and the scenes have one light.
+                urp.supportsHDR = name == "High";
                 EditorUtility.SetDirty(urp);
+                var cost = new SerializedObject(urp);
+                cost.FindProperty("m_AdditionalLightsRenderingMode").intValue = name == "High" ? 1 : 0;
+                cost.FindProperty("m_MainLightShadowsSupported").boolValue = shadows > 0;
+                cost.FindProperty("m_MainLightShadowmapResolution").intValue = name == "High" ? 2048 : 1024;
+                cost.ApplyModifiedPropertiesWithoutUndo();
+                var direct = new SerializedObject(renderer);
+                direct.FindProperty("m_IntermediateTextureMode").intValue = 0;
+                direct.ApplyModifiedPropertiesWithoutUndo();
             }
             if (overwrite || GraphicsSettings.defaultRenderPipeline == null) GraphicsSettings.defaultRenderPipeline = assets[1];
 
@@ -188,7 +198,8 @@ namespace Revkora.Editor
                 PlayerSettings.SetApplicationIdentifier(target, "com.revkora.prototype");
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.IL2CPP);
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
-            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            // Entry-level phones still ship 32-bit Android, so both are needed.
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARMv7 | AndroidArchitecture.ARM64;
             PlayerSettings.SplashScreen.backgroundColor = Brand.Carbon;
             var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(Root + "Branding/revkora-app-icon-1024.png");
             PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
@@ -204,6 +215,15 @@ namespace Revkora.Editor
             var importer = (ModelImporter)AssetImporter.GetAtPath(CarModel);
             importer.importAnimation = importer.importCameras = importer.importLights = false;
             importer.animationType = ModelImporterAnimationType.None;
+            // FBX drops metallic and emission strength, so the car uses project materials matched by name.
+            CarMaterial(importer, "rvk_paint_silver", "#9AA3AB", 0.75f, 0.72f);
+            CarMaterial(importer, "rvk_trim_carbon", "#11151B", 0, 0.35f);
+            CarMaterial(importer, "rvk_glass", "#0B0F14", 0.1f, 0.95f);
+            CarMaterial(importer, "rvk_rubber", "#15171A", 0, 0.15f);
+            CarMaterial(importer, "rvk_alloy", "#A7AFB6", 0.9f, 0.7f);
+            CarMaterial(importer, "rvk_lamp_front", "#D6E4EF", 0, 0.8f, 1.4f);
+            CarMaterial(importer, "rvk_lamp_rear", "#C2272B", 0, 0.8f, 0.55f);
+            CarMaterial(importer, "rvk_accent", "#F97316", 0.2f, 0.6f);
             importer.SaveAndReimport();
 
             var source = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(CarModel));
@@ -221,11 +241,138 @@ namespace Revkora.Editor
                 }
                 mesh.transform.SetParent(slot, true);
             }
+            AddGroundShadow(root.transform);
             root.GetComponent<VehicleVisual>().RebuildLods();
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, CarPrefab);
             Object.DestroyImmediate(root);
             Object.DestroyImmediate(source);
             return prefab;
+        }
+
+        private static void CarMaterial(ModelImporter importer, string name, string hex, float metallic, float smoothness, float emission = 0)
+        {
+            ColorUtility.TryParseHtmlString(hex, out var color);
+            var material = LoadOrCreate(Root + $"Art/Vehicles/KairoC1/{name}.mat", () =>
+            {
+                var m = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                m.SetColor("_BaseColor", color);
+                m.SetFloat("_Metallic", metallic);
+                m.SetFloat("_Smoothness", smoothness);
+                if (emission > 0)
+                {
+                    m.EnableKeyword("_EMISSION");
+                    m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                    m.SetColor("_EmissionColor", color.linear * emission);
+                }
+                return m;
+            });
+            importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), name), material);
+        }
+
+        /// <summary>Soft contact shadow: grounds the car on quality levels without real-time shadows.</summary>
+        private static void AddGroundShadow(Transform car)
+        {
+            const int w = 64, h = 128;
+            var texture = LoadOrCreate(Root + "Art/Vehicles/T_GroundShadow.asset", () =>
+            {
+                var t = new Texture2D(w, h, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp };
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        float u = Mathf.Abs((x + 0.5f) / w * 2 - 1), v = Mathf.Abs((y + 0.5f) / h * 2 - 1);
+                        float edge = Mathf.SmoothStep(1, 0, Mathf.InverseLerp(0.62f, 1, u)) * Mathf.SmoothStep(1, 0, Mathf.InverseLerp(0.78f, 1, v));
+                        t.SetPixel(x, y, new Color(0, 0, 0, edge * 0.78f));
+                    }
+                t.Apply();
+                return t;
+            });
+            var material = LoadOrCreate(Root + "Art/Vehicles/M_GroundShadow.mat", () =>
+            {
+                var m = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+                m.SetFloat("_Surface", 1);
+                m.SetFloat("_ZWrite", 0);
+                m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+                m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+                m.SetOverrideTag("RenderType", "Transparent");
+                m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                m.renderQueue = (int)RenderQueue.Transparent;
+                m.SetTexture("_BaseMap", texture);
+                return m;
+            });
+            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = "ground_shadow";
+            Object.DestroyImmediate(quad.GetComponent<Collider>());
+            quad.transform.SetParent(car, false);
+            quad.transform.localPosition = new Vector3(0, 0.02f, 0.085f);
+            quad.transform.localRotation = Quaternion.Euler(90, 0, 0);
+            quad.transform.localScale = new Vector3(2.15f, 4.35f, 1);
+            var renderer = quad.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+        }
+
+        /// <summary>Painted environment for reflections, blurred per mip; cheaper than probes and original by construction.</summary>
+        private static void Reflections(string name, System.Func<Vector3, float, Color> sky)
+        {
+            const int size = 64;
+            var cube = LoadOrCreate(Root + $"Art/{name}.asset", () =>
+            {
+                var c = new Cubemap(size, TextureFormat.RGBA32, true);
+                for (int mip = 0; mip < c.mipmapCount; mip++)
+                {
+                    int n = Mathf.Max(1, size >> mip);
+                    float blur = Mathf.Lerp(0.03f, 0.9f, mip / (float)(c.mipmapCount - 1));
+                    foreach (var face in new[] { CubemapFace.PositiveX, CubemapFace.NegativeX, CubemapFace.PositiveY, CubemapFace.NegativeY, CubemapFace.PositiveZ, CubemapFace.NegativeZ })
+                    {
+                        var pixels = new Color[n * n];
+                        for (int y = 0; y < n; y++)
+                            for (int x = 0; x < n; x++)
+                            {
+                                float u = (x + 0.5f) / n * 2 - 1, v = (y + 0.5f) / n * 2 - 1;
+                                var d = face switch
+                                {
+                                    CubemapFace.PositiveX => new Vector3(1, -v, -u),
+                                    CubemapFace.NegativeX => new Vector3(-1, -v, u),
+                                    CubemapFace.PositiveY => new Vector3(u, 1, v),
+                                    CubemapFace.NegativeY => new Vector3(u, -1, -v),
+                                    CubemapFace.PositiveZ => new Vector3(u, -v, 1),
+                                    _ => new Vector3(-u, -v, -1)
+                                };
+                                pixels[y * n + x] = sky(d.normalized, blur);
+                            }
+                        c.SetPixels(pixels, face, mip);
+                    }
+                }
+                c.Apply(false);
+                return c;
+            });
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+            RenderSettings.customReflectionTexture = cube;
+        }
+
+        /// <summary>1 inside |value| &lt; half, fading over blur.</summary>
+        private static float Band(float value, float half, float blur) =>
+            Mathf.SmoothStep(1, 0, Mathf.InverseLerp(half - blur * 0.5f, half + blur, Mathf.Abs(value)));
+
+        private static Color GarageSky(Vector3 d, float blur)
+        {
+            var c = Color.Lerp(new Color(0.12f, 0.13f, 0.15f), new Color(0.30f, 0.33f, 0.37f), Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-0.3f - blur, 0.25f + blur, d.y)));
+            if (d.y <= 0.05f) return c;
+            // Ceiling plane with three long light panels.
+            float x = d.x / d.y, z = d.z / d.y, panels = 0;
+            foreach (float row in new[] { -1.3f, 0, 1.3f }) panels += Band(x - row, 0.2f, blur) * Band(z, 2.6f, blur * 2);
+            return Color.Lerp(c, new Color(1, 0.98f, 0.95f), Mathf.Clamp01(panels) * Mathf.Clamp01(d.y * 4));
+        }
+
+        private static Color NightSky(Vector3 d, float blur)
+        {
+            var c = Color.Lerp(new Color(0.10f, 0.12f, 0.15f), new Color(0.13f, 0.18f, 0.26f), Mathf.InverseLerp(-blur, blur, d.y));
+            c += new Color(0.34f, 0.38f, 0.44f) * Band(d.y - 0.06f, 0.05f, blur * 0.6f) * 0.7f;
+            if (d.y <= 0.05f || d.x >= 0) return c;
+            // Row of floodlights along the left side of the strip.
+            float z = d.z / -d.x, lamp = Band(d.y / -d.x - 0.75f, 0.10f, blur * 0.5f) * Band(Mathf.Repeat(z + 1, 2) - 1, 0.35f, blur);
+            return Color.Lerp(c, new Color(0.92f, 0.96f, 1), lamp * 0.9f);
         }
 
         private static void CreateKairo(GameObject prefab)
@@ -338,6 +485,7 @@ namespace Revkora.Editor
             // The car sits left of centre because the menu covers the right third.
             var scene = NewScene(Brand.Carbon, new Vector3(1.4f, 1.9f, 7.2f), new Vector3(-1.3f, 0.6f, 0), out _);
             Sun(new Vector3(48, 200, 0), 1.6f, new Color(1, 0.95f, 0.88f));
+            Reflections("T_GarageReflections", GarageSky);
             var concrete = Mat("M_Concrete", new Color(0.22f, 0.25f, 0.29f), 0.35f);
             var wall = Mat("M_Wall", Brand.Asphalt, 0.2f);
             var accent = Mat("M_AccentOrange", Brand.Orange, 0.4f, 0.15f);
@@ -371,6 +519,7 @@ namespace Revkora.Editor
             RenderSettings.fogStartDistance = 90;
             RenderSettings.fogEndDistance = 420;
             Sun(new Vector3(42, -60, 0), 1.3f, new Color(0.86f, 0.92f, 1));
+            Reflections("T_StripReflections", NightSky);
             var asphalt = Mat("M_Asphalt", new Color(0.13f, 0.15f, 0.18f), 0.25f);
             var ground = Mat("M_Ground", new Color(0.09f, 0.12f, 0.11f), 0.05f);
             var paint = Mat("M_TrackPaint", Brand.Ice, 0.2f);

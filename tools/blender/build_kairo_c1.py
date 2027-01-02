@@ -25,7 +25,7 @@ a = p.parse_args(rvk.script_args())
 
 PREFIX, TRACK_X = "rvk_vehicle_kairo_c1_", 0.76
 SKIRT_Z = .222
-GRIDS = [(88, 22, 21), (54, 14, 10), (30, 8, 6)]
+GRIDS = [(88, 22, 21), (54, 14, 10), (24, 6, 5)]
 rvk.clear_scene()
 
 
@@ -372,7 +372,7 @@ def panel(part, co, nor, faces, mat, recess, gap):
 def details(level, parts):
     chassis, front = parts["chassis"], parts["bumper_front"]
     # Dark inner shell stops see-through shut lines; it dips below the hood to leave an engine bay.
-    pts, faces = ks.grid(*((30, 8, 6), (24, 6, 6), (16, 6, 4))[level], inset=.032, hood_drop=.34)
+    pts, faces = ks.grid(*((30, 8, 6), (24, 6, 6), (12, 4, 3))[level], inset=.032, hood_drop=.34)
     pts = fit(pts) * np.array([.96, .985, 1])
     keep = []
     for f in faces:
@@ -467,7 +467,7 @@ def orient(part, face):
 
 
 def wheels(level, parts):
-    seg = (44, 24, 14)[level]
+    seg = (44, 24, 12)[level]
     for tag, side, cy in (("FL", 1, -1.26), ("FR", -1, -1.26), ("RL", 1, 1.26), ("RR", -1, 1.26)):
         c = (side * TRACK_X, cy, ks.WHEEL_R)
         w = parts["wheel_" + tag] = Part(c)
