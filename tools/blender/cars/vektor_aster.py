@@ -1,4 +1,4 @@
-"""Vektor Aster: original all-wheel-drive sports sedan. Four doors, upright light blades on all four corners, rising belt and a tall deck."""
+"""Vektor Aster: original all-wheel-drive sports sedan. Four doors, upright light blades in front, three slanted bars and a hook behind, rising belt and a tall deck."""
 import numpy as np
 
 from car_surface import curve, step
@@ -54,9 +54,10 @@ GRILLES = [SLIT, INTAKE]
 LAMPS = [[(.48, .612), (.50, .668), (.81, .742), (.81, .385), (.735, .385), (.715, .645)]]
 DRLS = [[(.755, .405), (.755, .712), (.785, .720), (.785, .405)], [(.52, .630), (.525, .652), (.70, .692), (.70, .668)]]
 VENT = [(.615, .262), (.64, .345), (.78, .350), (.78, .275)]
-BACK_BAND = [(-.66, .900), (.66, .900), (.66, .918), (-.66, .918)]
-TAIL_LAMP = [(.665, .690), (.690, 1.000), (.815, .985), (.815, .690)]
-TAIL_BARS = [[(.735, .720), (.745, .955), (.775, .950), (.775, .720)]]
+BACK_BAND = [(-.38, .936), (.38, .936), (.38, .950), (-.38, .950)]
+TAIL_LAMP = [(.415, .890), (.455, .990), (.815, .985), (.815, .775), (.755, .775), (.695, .890)]
+TAIL_BARS = [[(.455, .905), (.487, .975), (.527, .975), (.495, .905)], [(.555, .905), (.587, .975), (.627, .975), (.595, .905)],
+             [(.655, .905), (.687, .975), (.727, .975), (.695, .905)], [(.765, .795), (.765, .965), (.797, .965), (.797, .795)]]
 DIFFUSER = [(-.70, .15), (-.60, .355), (.60, .355), (.70, .15)]
 REFLECTOR = [(.62, .430), (.62, .458), (.78, .468), (.78, .440)]
 PIVOTS = {"chassis": (0, 0, 0), "cabin": (0, 0, 0), "roof": (0, 0, 0), "hood": (0, -.90, 1.00), "bumper_front": (0, -1.79, .45),
