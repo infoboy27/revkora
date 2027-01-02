@@ -32,6 +32,8 @@ namespace Revkora.Core
             ["result"] = ("ET  {0}\nReaction  {1}\nTrap speed  {2:0.0} km/h", "ET  {0}\nReacción  {1}\nVelocidad final  {2:0.0} km/h"),
             ["record"] = ("NEW BEST", "NUEVO RÉCORD"),
             ["reward"] = ("+{0} GC", "+{0} GC"),
+            ["staging_touch"] = ("Hold BRAKE and press low on THROTTLE (about 2,500 rpm). At green, release BRAKE and slide up.",
+                "Mantén FRENO y pisa ACELERAR por abajo (unas 2,500 rpm). En verde, suelta FRENO y sube el dedo."),
             ["win"] = ("YOU WIN", "GANASTE"),
             ["lose"] = ("RIVAL WINS", "GANA EL RIVAL"),
             ["rival"] = ("Rival  {0}  (reaction {1})", "Rival  {0}  (reacción {1})"),

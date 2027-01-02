@@ -257,7 +257,7 @@ namespace Revkora.UI
             startLabel.text = Strings.Get("start");
             _start = startLabel.transform.parent.gameObject;
             _hint = UiFactory.Text(ui, "Hint", new Rect(0.16f, 0.27f, 0.57f, 0.06f), 28, Brand.Ice, TextAlignmentOptions.Center);
-            _hint.text = Strings.Get("staging");
+            _hint.text = Strings.Get(Application.isMobilePlatform ? "staging_touch" : "staging");
 
             _results = UiFactory.Panel(ui, "Results", new Rect(0.3f, 0.28f, 0.4f, 0.56f), Brand.Carbon).gameObject;
             var t = _results.transform;

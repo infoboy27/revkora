@@ -87,6 +87,22 @@ namespace Revkora.Tests.EditMode
         }
 
         [Test]
+        public void PhonesStartOnASafeLevelAndStepDownOnlyWhenSustained()
+        {
+            Assert.AreEqual(0, Revkora.Core.DeviceTier.StartLevel(1850, 4));
+            Assert.AreEqual(0, Revkora.Core.DeviceTier.StartLevel(8000, 4));
+            Assert.AreEqual(1, Revkora.Core.DeviceTier.StartLevel(5800, 8));
+            var budget = new Revkora.Core.FrameBudget();
+            for (int i = 0; i < 299; i++) budget.Add(i == 10 ? 3 : 1 / 60.0);
+            for (int i = 0; i < 5; i++) budget.Add(0.05);
+            Assert.IsFalse(budget.Exceeded);
+            for (int i = 0; i < 600; i++) budget.Add(1 / 34.0);
+            Assert.IsTrue(budget.Exceeded);
+            budget.Reset();
+            Assert.IsFalse(budget.Exceeded);
+        }
+
+        [Test]
         public void WinPaysTheWinReward()
         {
             var g = Open();
@@ -162,7 +178,12 @@ namespace Revkora.Tests.EditMode
                 var ids = visual.Slots.Select(s => s.slotId).ToArray();
                 foreach (var id in new[] { "chassis", "hood", "bumper_front", "bumper_rear", "spoiler", "engine", "wheel_FL", "wheel_FR", "wheel_RL", "wheel_RR", "brake_FL" })
                     CollectionAssert.Contains(ids, id);
-                Assert.IsTrue(car.GetComponent<LODGroup>().GetLODs().All(l => l.renderers.Length == ids.Length));
+                foreach (var lod in car.GetComponent<LODGroup>().GetLODs())
+                {
+                    // One mesh per part, plus the contact shadow shared by every level.
+                    CollectionAssert.AreEquivalent(ids, lod.renderers.Where(r => r.name != "ground_shadow").Select(r => r.GetComponentInParent<PartSlot>().slotId));
+                    Assert.AreEqual(1, lod.renderers.Count(r => r.name == "ground_shadow"));
+                }
                 var front = visual.Slots.First(s => s.slotId == "wheel_FL").transform.position;
                 Assert.Greater(front.z, 1);
                 Assert.Less(front.x, 0);
