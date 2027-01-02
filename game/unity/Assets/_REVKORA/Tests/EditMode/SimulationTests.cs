@@ -296,7 +296,6 @@ namespace Revkora.Tests.EditMode
             TestContext.WriteLine($"rival ET {fastest:0.000} - {slowest:0.000}, good player {best:0.000}");
             Assert.Greater(slowest, fastest);
             Assert.Less(best, fastest + 0.05);
-            Assert.IsTrue(RivalDriver.PlayerWins(new RaceResult { ElapsedSeconds = 17, ReactionSeconds = 0.1 }, new RaceResult { ElapsedSeconds = 16.9, ReactionSeconds = 0.4 }));
         }
 
         [TestCase(false)]

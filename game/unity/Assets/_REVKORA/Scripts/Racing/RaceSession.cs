@@ -19,12 +19,16 @@ namespace Revkora.Racing
     {
         public const int CountdownLights = 3;
         public const double LightIntervalSeconds = 0.5;
+        /// <summary>Pro tree: dark pause before the ambers, then ambers to green.</summary>
+        private const double ProHoldSeconds = 0.9, ProAmberSeconds = 0.4;
         private const double LaunchThrottle = 0.05;
 
         private readonly double _length;
         private int _phaseTicks;
         private int _runTicks;
         private bool _launched;
+        private StartTree _tree;
+        private double _delay;
         private double _reaction;
 
         public RaceSession(VehicleSpec spec, double lengthMeters = Units.QuarterMileMeters)
@@ -39,13 +43,29 @@ namespace Revkora.Racing
         public RaceResult Result { get; private set; }
         public double ElapsedSeconds => Result != null ? Result.ElapsedSeconds : _runTicks * DragSimulation.TickSeconds;
 
-        public int LightsLit => Phase == RacePhase.Countdown
-            ? Math.Min(CountdownLights, 1 + (int)(_phaseTicks * DragSimulation.TickSeconds / LightIntervalSeconds))
-            : 0;
+        /// <summary>How early the car left; zero unless the phase is FalseStart.</summary>
+        public double FoulSeconds { get; private set; }
 
-        public void StartCountdown()
+        private double GreenSeconds => _delay + (_tree == StartTree.Pro ? ProHoldSeconds + ProAmberSeconds : CountdownLights * LightIntervalSeconds);
+        public double SecondsToGreen => Phase == RacePhase.Countdown ? GreenSeconds - _phaseTicks * DragSimulation.TickSeconds : 0;
+
+        public int LightsLit
+        {
+            get
+            {
+                if (Phase != RacePhase.Countdown) return 0;
+                double t = _phaseTicks * DragSimulation.TickSeconds - _delay;
+                if (_tree == StartTree.Pro) return t < ProHoldSeconds - 1e-9 ? 0 : CountdownLights;
+                return t < -1e-9 ? 0 : Math.Min(CountdownLights, 1 + (int)(t / LightIntervalSeconds));
+            }
+        }
+
+        /// <param name="delaySeconds">Handicap: the quicker lane waits this long before its lights start.</param>
+        public void StartCountdown(StartTree tree = StartTree.Full, double delaySeconds = 0)
         {
             if (Phase != RacePhase.Staging) return;
+            _tree = tree;
+            _delay = Math.Max(0, delaySeconds);
             Phase = RacePhase.Countdown;
             _phaseTicks = 0;
         }
@@ -57,7 +77,7 @@ namespace Revkora.Racing
             Result = null;
             _phaseTicks = _runTicks = 0;
             _launched = false;
-            _reaction = 0;
+            _reaction = FoulSeconds = 0;
         }
 
         /// <param name="input">Throttle and shift intent for this tick.</param>
@@ -72,9 +92,14 @@ namespace Revkora.Racing
                     break;
                 case RacePhase.Countdown:
                     Simulation.StepStaged(input.Throttle);
-                    if (go) { Phase = RacePhase.FalseStart; return; }
+                    if (go)
+                    {
+                        FoulSeconds = Math.Max(DragSimulation.TickSeconds, SecondsToGreen);
+                        Phase = RacePhase.FalseStart;
+                        return;
+                    }
                     _phaseTicks++;
-                    if (_phaseTicks * DragSimulation.TickSeconds >= CountdownLights * LightIntervalSeconds - 1e-9)
+                    if (SecondsToGreen <= 1e-9)
                     {
                         Phase = RacePhase.Running;
                         _phaseTicks = 0;

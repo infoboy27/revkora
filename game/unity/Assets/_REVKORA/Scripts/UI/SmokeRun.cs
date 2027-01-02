@@ -112,19 +112,37 @@ namespace Revkora.UI
             yield return Shot("2-garage");
 
             var garage = FindFirstObjectByType<GarageController>();
+            garage.StepCar(1);
+            yield return new WaitForSecondsRealtime(0.5f);
+            yield return Shot("10-kairo-r6");
+            garage.StepCar(1);
+            yield return new WaitForSecondsRealtime(0.5f);
+            yield return Shot("11-vektor-aster");
+            garage.StepCar(1);
             garage.ShowUpgrades(true);
             garage.Upgrades.Select(Tuning.UpgradeSlot.Turbo);
             garage.Upgrades.Preview(2);
-            yield return new WaitForSecondsRealtime(0.3f);
+            yield return new WaitForSecondsRealtime(1);
             yield return Shot("8-upgrades");
             garage.Upgrades.Apply();
             bool upgrades = GameSession.Garage.Equipped(Tuning.UpgradeSlot.Turbo)?.level == 2 && GameSession.Garage.Credits == 2600;
             garage.Upgrades.StartPull();
-            yield return new WaitForSecondsRealtime(3.4f);
-            upgrades &= garage.Upgrades.Pulling;
+            yield return new WaitForSecondsRealtime(4f);
+            upgrades &= garage.Upgrades.Pulling && garage.Upgrades.OnDyno;
             yield return Shot("9-dyno");
-            yield return new WaitForSecondsRealtime(3);
-            upgrades &= !garage.Upgrades.Pulling;
+            yield return new WaitForSecondsRealtime(4);
+            upgrades &= !garage.Upgrades.Pulling && !garage.Upgrades.OnDyno;
+            foreach (var id in new[] { "kairo_r6", "vektor_aster" })
+            {
+                garage.StepCar(1);
+                garage.ShowUpgrades(true);
+                garage.Upgrades.StartPull();
+                yield return new WaitForSecondsRealtime(3f);
+                yield return Shot("9-dyno-" + id);
+            }
+            garage.StepCar(1);
+            garage.ShowUpgrades(true);
+            garage.Upgrades.Select(Tuning.UpgradeSlot.Turbo);
             // The timed race below runs the stock car, so its result stays comparable between builds.
             garage.Upgrades.Preview(0);
             garage.Upgrades.Apply();
@@ -187,12 +205,35 @@ namespace Revkora.UI
             yield return new WaitForSecondsRealtime(3);
             yield return Shot("5-results");
             var result = strip.Session.Result;
-            var rival = strip.RivalResult;
+            var outcome = strip.Outcome;
+            double rivalEt = strip.RivalResult?.ElapsedSeconds ?? 0;
+            // Second race: a test drive of the coupe with dial-ins and a handicap start.
+            GameSession.Garage.SelectCar("kairo_r6");
+            GameSession.Garage.Data.raceClass = (int)RaceClass.Bracket;
+            float loading = Time.realtimeSinceStartup;
+            yield return SceneManager.LoadSceneAsync(SceneNames.Strip);
+            yield return null;
+            loading = Time.realtimeSinceStartup - loading;
+            strip = FindFirstObjectByType<StripController>();
+            strip.InputOverride = () => strip.Session.Phase == RacePhase.Running
+                ? (new DriveInput { Throttle = 1, ShiftUp = strip.Session.Simulation.EngineRpm >= 6500 }, false)
+                : (new DriveInput { Throttle = 0.28 }, true);
+            strip.BeginCountdown();
+            limit = Time.realtimeSinceStartup + 40;
+            while (strip.Session.LightsLit < 2 && Time.realtimeSinceStartup < limit) yield return null;
+            yield return Shot("12-bracket-lights");
+            while (strip.Session.Simulation.DistanceM < 60 && Time.realtimeSinceStartup < limit) yield return null;
+            yield return Shot("13-bracket-race");
+            while (strip.Session.Phase != RacePhase.Finished && Time.realtimeSinceStartup < limit) yield return null;
+            yield return new WaitForSecondsRealtime(0.5f);
+            yield return Shot("14-bracket-results");
+            string bracket = $"bracketEt={strip.Session.Result?.ElapsedSeconds:0.000} bracketRival={strip.Rival.Car.Id} {strip.Outcome?.reason} stripLoad={loading:0.00}";
+            if (strip.Session.Result == null) _errors++;
             strip.Restart();
             yield return null;
-            bool ok = tutorial && upgrades && result != null && _errors == 0 && strip.Session.Phase == RacePhase.Staging && GameSession.Garage.Credits >= credits + 100 && rival != null;
+            bool ok = tutorial && upgrades && result != null && _errors == 0 && strip.Session.Phase == RacePhase.Staging && GameSession.Garage.Credits >= credits + 100 && outcome != null;
             File.WriteAllText(Path.Combine(_dir, "result.txt"),
-                $"ok={ok} tutorial={tutorial} upgrades={upgrades} et={result?.ElapsedSeconds:0.000} trapKmh={result?.TrapSpeedMps * Units.MpsToKmh:0.0} errors={_errors} rivalEt={rival?.ElapsedSeconds:0.000} " +
+                $"ok={ok} tutorial={tutorial} upgrades={upgrades} et={result?.ElapsedSeconds:0.000} trapKmh={result?.TrapSpeedMps * Units.MpsToKmh:0.0} errors={_errors} rival={strip.Rival.Car.Id} rivalEt={rivalEt:0.000} {outcome?.reason} {bracket} " +
                 $"avgFps={fps:0} p95Ms={p95:0.0} framesOver25ms={late}/{frames.Count} cpuMs={cpu / Math.Max(1, timed):0.0} gpuMs={gpu / Math.Max(1, timed):0.0} {Screen.width}x{Screen.height} quality={QualitySettings.names[QualitySettings.GetQualityLevel()]} gpu={SystemInfo.graphicsDeviceName}");
             Application.Quit(ok ? 0 : 1);
         }

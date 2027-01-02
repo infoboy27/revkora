@@ -47,8 +47,8 @@ namespace Revkora.Tests.EditMode
             g = Open();
             Assert.AreEqual(4600, g.Credits);
             Assert.AreEqual(1, g.Equipped(UpgradeSlot.Tires).level);
-            Assert.AreEqual(1.1f, g.Data.finalDriveScale);
-            Assert.AreEqual(17, g.Data.bestElapsedSeconds);
+            Assert.AreEqual(1.1f, g.Car.finalDriveScale);
+            Assert.AreEqual(17, g.Car.bestElapsedSeconds);
         }
 
         [Test]
@@ -142,7 +142,7 @@ namespace Revkora.Tests.EditMode
             g.RecordRun("same", 17);
             g.RecordRun("same", 16);
             Assert.AreEqual(5100, g.Credits);
-            Assert.AreEqual(17, g.Data.bestElapsedSeconds);
+            Assert.AreEqual(17, g.Car.bestElapsedSeconds);
         }
 
         [Test]

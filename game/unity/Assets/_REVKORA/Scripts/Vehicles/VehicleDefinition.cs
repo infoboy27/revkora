@@ -17,9 +17,12 @@ namespace Revkora.Vehicles
         public string displayName;
         public string performanceClass;
         public GameObject prefab;
+        public int priceCredits;
 
         [Header("Engine (provisional balance)")]
         public float displacementLiters;
+        public int cylinders = 4;
+        public bool factoryTurbo;
         public TorquePoint[] torqueCurve;
         public float idleRpm, launchRpm, redlineRpm, limiterRpm;
 

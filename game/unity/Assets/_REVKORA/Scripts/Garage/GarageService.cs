@@ -24,6 +24,7 @@ namespace Revkora.Garage
     /// <summary>Local sandbox garage: credits, upgrades, final drive and best time.</summary>
     public sealed class GarageService
     {
+        public const string StarterCar = "kairo_c1";
         public const long StartingCredits = 5000;
         public const long ValidRunReward = 100;
         public const long WinReward = 150;
@@ -40,23 +41,61 @@ namespace Revkora.Garage
             Data = store.Load();
             _ledger = new CreditsLedger(Data.ledger);
             _inventory = inventory != null ? inventory(Data) : new LocalPartInventory(Data);
-            if (!string.IsNullOrEmpty(Data.equippedTire))
-            {
-                Data.equippedParts.Add(Data.equippedTire);
-                Data.equippedTire = "";
-                Save();
-            }
+            if (!string.IsNullOrEmpty(Data.equippedTire)) Data.equippedParts.Add(Data.equippedTire);
+            if (Data.cars.Count == 0)
+                Data.cars.Add(new CarSave
+                {
+                    id = StarterCar, equippedParts = new List<string>(Data.equippedParts),
+                    finalDriveScale = Data.finalDriveScale, bestElapsedSeconds = Data.bestElapsedSeconds
+                });
+            Data.equippedTire = "";
+            Data.equippedParts.Clear();
+            SelectCar(string.IsNullOrEmpty(Data.selectedCar) ? StarterCar : Data.selectedCar);
             if (_ledger.TryApply("starting-balance", StartingCredits, "sandbox start")) Save();
         }
 
         public SaveData Data { get; }
         public long Credits => _ledger.Balance;
-        public bool Owns(string partId) => _inventory.Owns(partId);
+        /// <summary>Setup of the selected car.</summary>
+        public CarSave Car { get; private set; }
+        public bool OwnsCar(string carId) => carId == StarterCar || Data.ownedCars.Contains(carId);
+        public bool OwnsSelected => OwnsCar(Car.id);
+        /// <summary>The selected car owns this part. The starter keeps the plain ids of earlier saves.</summary>
+        public bool Owns(string partId) => _inventory.Owns(Key(partId));
+        private string Key(string partId) => Car.id == StarterCar ? partId : Car.id + ":" + partId;
+
+        /// <summary>Shows a car. One that is not owned can be test driven, without upgrades, rewards or records.</summary>
+        public void SelectCar(string carId)
+        {
+            Car = Data.cars.Find(c => c.id == carId);
+            if (Car == null) Data.cars.Add(Car = new CarSave { id = carId });
+            Data.selectedCar = carId;
+            Save();
+        }
+
+        public bool TryBuyCar(string carId, long price)
+        {
+            if (price < 0) throw new ArgumentOutOfRangeException(nameof(price));
+            if (OwnsCar(carId) || !_ledger.TryApply("car:" + carId, -price, "car purchase")) return false;
+            Data.ownedCars.Add(carId);
+            Save();
+            return true;
+        }
+
+        private string SetupKey()
+        {
+            var ids = new List<string>(Car.equippedParts);
+            ids.Sort(StringComparer.Ordinal);
+            return string.Join(",", ids) + "@" + Car.finalDriveScale.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>Best time recorded with the current parts and gearing, or zero.</summary>
+        public double SetupBestSeconds => Car.setupKey == SetupKey() ? Car.setupBestSeconds : 0;
 
         /// <summary>The installed part, or null for the stock component.</summary>
         public PartSpec Equipped(UpgradeSlot slot)
         {
-            foreach (var p in _catalog) if (p.slot == slot && Data.equippedParts.Contains(p.id)) return p;
+            foreach (var p in _catalog) if (p.slot == slot && Car.equippedParts.Contains(p.id)) return p;
             return null;
         }
 
@@ -72,8 +111,8 @@ namespace Revkora.Garage
         public bool TryBuy(PartSpec part)
         {
             if (part.priceCredits < 0) throw new ArgumentOutOfRangeException(nameof(part));
-            if (Owns(part.id) || !_ledger.TryApply("buy:" + part.id, -part.priceCredits, "part purchase")) return false;
-            _inventory.Grant(part.id);
+            if (!OwnsSelected || Owns(part.id) || !_ledger.TryApply("buy:" + Key(part.id), -part.priceCredits, "part purchase")) return false;
+            _inventory.Grant(Key(part.id));
             return Equip(part);
         }
 
@@ -81,7 +120,7 @@ namespace Revkora.Garage
         {
             if (!Owns(part.id)) return false;
             Remove(part.slot);
-            Data.equippedParts.Add(part.id);
+            Car.equippedParts.Add(part.id);
             Save();
             return true;
         }
@@ -95,21 +134,27 @@ namespace Revkora.Garage
 
         private void Remove(UpgradeSlot slot)
         {
-            foreach (var p in _catalog) if (p.slot == slot) Data.equippedParts.Remove(p.id);
+            foreach (var p in _catalog) if (p.slot == slot) Car.equippedParts.Remove(p.id);
         }
 
         public void SetFinalDrive(double scale)
         {
-            Data.finalDriveScale = (float)TuningSetup.ClampFinalDrive(scale);
+            Car.finalDriveScale = (float)TuningSetup.ClampFinalDrive(scale);
             Save();
         }
 
         /// <summary>Records a valid run once per run id. Returns true when it is a new best.</summary>
-        public bool RecordRun(string runId, double elapsedSeconds, bool won = false)
+        public bool RecordRun(string runId, double elapsedSeconds, bool won = false, long winReward = WinReward)
         {
-            if (!(elapsedSeconds > 0) || !_ledger.TryApply("run:" + runId, won ? WinReward : ValidRunReward, won ? "win" : "valid run")) return false;
-            bool best = Data.bestElapsedSeconds <= 0 || elapsedSeconds < Data.bestElapsedSeconds;
-            if (best) Data.bestElapsedSeconds = elapsedSeconds;
+            if (!OwnsSelected || !(elapsedSeconds > 0) || !_ledger.TryApply("run:" + runId, won ? winReward : ValidRunReward, won ? "win" : "valid run")) return false;
+            string setup = SetupKey();
+            if (Car.setupKey != setup || Car.setupBestSeconds <= 0 || elapsedSeconds < Car.setupBestSeconds)
+            {
+                Car.setupKey = setup;
+                Car.setupBestSeconds = elapsedSeconds;
+            }
+            bool best = Car.bestElapsedSeconds <= 0 || elapsedSeconds < Car.bestElapsedSeconds;
+            if (best) Car.bestElapsedSeconds = elapsedSeconds;
             Save();
             return best;
         }

@@ -16,35 +16,50 @@ namespace Revkora.UI
     /// <summary>Upgrade shop with a dynamometer. Selecting a part previews it; nothing changes until it is bought or installed.</summary>
     public sealed class UpgradePanel : MonoBehaviour
     {
-        private const float PullSeconds = 4.5f, CoastSeconds = 0.9f;
+        private const float PullSeconds = 4.5f, CoastSeconds = 0.9f, FadeSeconds = 0.3f;
         private static readonly UpgradeSlot[] Slots = (UpgradeSlot[])Enum.GetValues(typeof(UpgradeSlot));
 
         private VehicleDefinition _vehicle;
         private VehicleVisual _visual;
+        private DynoBay _bay;
+        private Image _fade;
         private Action _changed;
         private DynoChart _chart, _screen;
         private CarAudio _audio;
         private TextMeshProUGUI _title, _peaks, _compare, _time, _action, _dyno, _back, _legend, _screenText;
         private readonly TextMeshProUGUI[] _slots = new TextMeshProUGUI[Slots.Length];
-        private readonly TextMeshProUGUI[] _options = new TextMeshProUGUI[3];
+        private readonly TextMeshProUGUI[] _options = new TextMeshProUGUI[3], _axis = new TextMeshProUGUI[3];
         private float _wheelTravel;
 
         public UpgradeSlot Slot { get; private set; }
         public int Level { get; private set; }
         public bool Pulling { get; private set; }
+        public bool OnDyno => _bay.Mounted;
 
-        public static UpgradePanel Create(Transform ui, VehicleDefinition vehicle, VehicleVisual visual, Action changed, Action close)
+        public static UpgradePanel Create(Transform ui, DynoBay bay, Action changed, Action close)
         {
-            var card = UiFactory.Card(ui, "Upgrades", new Rect(0.55f, 0.03f, 0.43f, 0.84f));
+            // Covers the workshop, not this panel, while the car moves to the rollers and back.
+            var fade = UiFactory.Panel(ui, "Fade", new Rect(-0.2f, -0.2f, 1.4f, 1.4f), Color.clear);
+            var card = UiFactory.Card(ui, "Upgrades", new Rect(0.63f, 0.03f, 0.35f, 0.84f));
             var panel = card.gameObject.AddComponent<UpgradePanel>();
-            panel._vehicle = vehicle;
-            panel._visual = visual;
             panel._changed = changed;
+            panel._bay = bay;
+            panel._fade = fade;
             panel.Build(close);
             panel.BuildScreen();
-            panel.Select(UpgradeSlot.Engine);
             card.gameObject.SetActive(false);
             return panel;
+        }
+
+        public void SetCar(VehicleDefinition vehicle, VehicleVisual visual)
+        {
+            _vehicle = vehicle;
+            _visual = visual;
+            var stock = vehicle.ToSpec().Torque;
+            _chart.FitTo(stock);
+            _screen.FitTo(stock);
+            for (int i = 0; i < _axis.Length; i++) _axis[i].text = (_chart.Top * (i + 1) / 4).ToString("0");
+            Select(UpgradeSlot.Engine);
         }
 
         private void Build(Action close)
@@ -53,13 +68,13 @@ namespace Revkora.UI
             _title = UiFactory.Text(t, "Title", new Rect(0.04f, 0.915f, 0.5f, 0.07f), 40, Brand.Ice, style: FontStyles.Bold);
             _back = UiFactory.Button(t, "CloseUpgrades", new Rect(0.72f, 0.91f, 0.24f, 0.075f), () => close());
 
-            _peaks = UiFactory.Text(t, "Peaks", new Rect(0.1f, 0.85f, 0.45f, 0.05f), 30, Brand.Ice, style: FontStyles.Bold);
-            _legend = UiFactory.Text(t, "Legend", new Rect(0.52f, 0.85f, 0.44f, 0.05f), 22, Brand.Ice, TextAlignmentOptions.MidlineRight);
-            var plot = UiFactory.Child(t, "Plot", new Rect(0.1f, 0.575f, 0.86f, 0.265f));
+            _peaks = UiFactory.Text(t, "Peaks", new Rect(0.04f, 0.86f, 0.92f, 0.045f), 30, Brand.Ice, style: FontStyles.Bold);
+            _legend = UiFactory.Text(t, "Legend", new Rect(0.04f, 0.825f, 0.92f, 0.035f), 20, Brand.Ice);
+            var plot = UiFactory.Child(t, "Plot", new Rect(0.1f, 0.575f, 0.86f, 0.24f));
             _chart = plot.gameObject.AddComponent<DynoChart>();
             _chart.raycastTarget = false;
-            for (int v = 60; v <= 180; v += 60)
-                UiFactory.Text(t, "Y" + v, new Rect(0.02f, 0.575f + 0.265f * v / DynoChart.Top - 0.015f, 0.07f, 0.03f), 20, Brand.Ice, TextAlignmentOptions.MidlineRight).text = v.ToString();
+            for (int i = 0; i < _axis.Length; i++)
+                _axis[i] = UiFactory.Text(t, "Y" + i, new Rect(0.015f, 0.56f + 0.24f * (i + 1) / 4, 0.075f, 0.03f), 20, Brand.Ice, TextAlignmentOptions.MidlineRight);
             for (int k = 1; k <= 7; k++)
                 UiFactory.Text(t, "X" + k, new Rect(0.06f + 0.86f * (k - 1) / 6, 0.54f, 0.08f, 0.03f), 20, Brand.Ice, TextAlignmentOptions.Center).text = k + "k";
 
@@ -153,7 +168,7 @@ namespace Revkora.UI
             {
                 int level = G.Equipped(Slots[i])?.level ?? 0;
                 _slots[i].text = Strings.Get("slot_" + Slots[i]) + "\n<size=70%>" + Strings.Get("level_" + level) + "</size>";
-                _slots[i].color = Slots[i] == Slot ? Brand.Orange : Brand.Ice;
+                UiFactory.Select(_slots[i], Slots[i] == Slot);
             }
             for (int i = 0; i < _options.Length; i++)
             {
@@ -161,7 +176,7 @@ namespace Revkora.UI
                 string state = (equipped?.level ?? 0) == i ? Strings.Get("installed")
                     : part == null || G.Owns(part.id) ? Strings.Get("owned") : Strings.Get("credits", part.priceCredits);
                 _options[i].text = Strings.Get("level_" + i) + "\n<size=75%>" + state + "</size>";
-                _options[i].color = i == Level ? Brand.Orange : Brand.Ice;
+                UiFactory.Select(_options[i], i == Level);
             }
 
             _compare.text = Compare(before, next);
@@ -174,7 +189,7 @@ namespace Revkora.UI
             long missing = owned ? 0 : chosen.priceCredits - G.Credits;
             _action.text = installed ? Strings.Get("installed") : owned ? Strings.Get(chosen == null ? "fit_stock" : "install")
                 : missing > 0 ? Strings.Get("missing", missing) : Strings.Get("buy", chosen.priceCredits);
-            _action.GetComponentInParent<Button>().interactable = !installed && missing <= 0;
+            _action.GetComponentInParent<Button>(true).interactable = !installed && missing <= 0;
         }
 
         private static string Compare(VehicleSpec a, VehicleSpec b)
@@ -215,11 +230,23 @@ namespace Revkora.UI
             StartCoroutine(Pull());
         }
 
+        private IEnumerator Fade(float from, float to)
+        {
+            for (float t = 0; t < FadeSeconds; t += Time.deltaTime)
+            {
+                _fade.color = new Color(0.02f, 0.025f, 0.03f, Mathf.Lerp(from, to, t / FadeSeconds));
+                yield return null;
+            }
+            _fade.color = new Color(0.02f, 0.025f, 0.03f, to);
+        }
+
         private void StopPull()
         {
             StopAllCoroutines();
             Pulling = false;
             if (_audio != null) _audio.gameObject.SetActive(false);
+            if (_bay.Mounted) _bay.Unmount();
+            _fade.color = Color.clear;
         }
 
         private void OnDisable() => StopPull();
@@ -229,9 +256,14 @@ namespace Revkora.UI
         {
             Pulling = true;
             var spec = PreviewSpec();
-            float boost = Slot == UpgradeSlot.Turbo ? Level * 0.5f : GameSession.Boost;
+            yield return Fade(0, 1);
+            _bay.Mount(_visual, _vehicle);
+            yield return null;
+            yield return Fade(1, 0);
+            float boost = Mathf.Max(_vehicle.factoryTurbo ? 0.5f : 0, Slot == UpgradeSlot.Turbo ? Level * 0.5f : GameSession.Boost);
             if (_audio == null) _audio = new GameObject("Dyno Audio", typeof(AudioSource)).AddComponent<CarAudio>();
             _audio.gameObject.SetActive(true);
+            _audio.Synth.Cylinders(_vehicle.cylinders);
             _screen.Show(_vehicle.ToSpec().Torque, spec.Torque);
             for (float t = 0; t < PullSeconds + CoastSeconds; t += Time.deltaTime)
             {
@@ -246,9 +278,13 @@ namespace Revkora.UI
                 float fade = pulling ? 1 : 1 - (t - PullSeconds) / CoastSeconds;
                 _audio.Synth.Set(rpm, pulling ? 1 : 0, false, GameSession.Garage.Data.volume * fade, boost);
                 _wheelTravel += rpm / 7000 * 22 * Time.deltaTime;
-                _visual.SetDistance(_wheelTravel);
+                _bay.Run(_wheelTravel, fade, rpm / DynoChart.MaxRpm);
                 yield return null;
             }
+            yield return Fade(0, 1);
+            _bay.Unmount();
+            yield return null;
+            yield return Fade(1, 0);
             StopPull();
             Refresh();
         }

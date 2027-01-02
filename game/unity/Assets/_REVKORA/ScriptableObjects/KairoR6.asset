@@ -1,0 +1,70 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ae9f49553041ef740a586f3bffe91bd5, type: 3}
+  m_Name: KairoR6
+  m_EditorClassIdentifier: Revkora.Vehicles::Revkora.Vehicles.VehicleDefinition
+  id: kairo_r6
+  definitionVersion: 1
+  displayName: Kairo R6
+  performanceClass: A
+  prefab: {fileID: 8917706089436182701, guid: b250a5f989618c84a92259a8d173d886, type: 3}
+  priceCredits: 6000
+  displacementLiters: 3.8
+  cylinders: 6
+  factoryTurbo: 0
+  torqueCurve:
+  - rpm: 1000
+    torqueNm: 250
+  - rpm: 2000
+    torqueNm: 315
+  - rpm: 3000
+    torqueNm: 352
+  - rpm: 4200
+    torqueNm: 372
+  - rpm: 5000
+    torqueNm: 364
+  - rpm: 5600
+    torqueNm: 351
+  - rpm: 6200
+    torqueNm: 333
+  - rpm: 6600
+    torqueNm: 300
+  - rpm: 7000
+    torqueNm: 250
+  idleRpm: 900
+  launchRpm: 3000
+  redlineRpm: 6600
+  limiterRpm: 7000
+  layout: 1
+  gearRatios:
+  - 3.3
+  - 2.1
+  - 1.55
+  - 1.22
+  - 1
+  - 0.82
+  finalDrive: 3.5
+  drivetrainEfficiency: 0.87
+  shiftDelaySeconds: 0.24
+  engineInertiaKgM2: 0.32
+  clutchReleaseSeconds: 0.7
+  clutchSpoolSeconds: 0.8
+  massKg: 1490
+  wheelbaseM: 2.72
+  cgHeightM: 0.5
+  tireRadiusM: 0.335
+  drivenAxleLoad: 0.48
+  stockTireGrip: 0.95
+  slidingGripFactor: 0.8
+  slipSensitivity: 0.25
+  dragAreaM2: 0.69
+  rollingResistance: 0.013

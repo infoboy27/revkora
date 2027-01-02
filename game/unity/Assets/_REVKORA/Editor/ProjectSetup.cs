@@ -18,14 +18,16 @@ namespace Revkora.Editor
 {
     /// <summary>
     /// Reproducible project bootstrap. Run creates only what is missing and never touches existing scenes, prefab or
-    /// settings. Regenerate overwrites the three scenes, the Kairo prefab and project settings; balance assets are kept.
+    /// settings. Regenerate overwrites the three scenes, the car prefabs and project settings; balance assets are kept.
     /// </summary>
     public static class ProjectSetup
     {
         private const string Root = "Assets/_REVKORA/";
-        private const string CarModel = Root + "Art/Vehicles/KairoC1/rvk_vehicle_kairo_c1.fbx";
-        private const string CarPrefab = Root + "Prefabs/KairoC1.prefab";
-        private const string PartPrefix = "rvk_vehicle_kairo_c1_";
+        private static readonly (string folder, string id, string paint, float wheelRadius, float length)[] Cars =
+        {
+            ("KairoC1", "kairo_c1", "#B4BDC5", 0.3f, 3.93f), ("KairoR6", "kairo_r6", "#7E1017", 0.335f, 4.73f), ("VektorAster", "vektor_aster", "#1C4670", 0.32f, 4.56f)
+        };
+        private const string SharedCarArt = Root + "Art/Vehicles/KairoC1/";
         private const float StripLength = 402.336f;
 
         [MenuItem("REVKORA/Import TextMeshPro Essentials")]
@@ -47,7 +49,7 @@ namespace Revkora.Editor
         public static void Regenerate()
         {
             if (!Application.isBatchMode && !EditorUtility.DisplayDialog("REVKORA",
-                "This overwrites the Boot, Garage and Strip scenes, the Kairo prefab and project settings.", "Overwrite", "Cancel")) return;
+                "This overwrites the Boot, Garage and Strip scenes, the car prefabs and project settings.", "Overwrite", "Cancel")) return;
             Setup(true);
         }
 
@@ -59,8 +61,15 @@ namespace Revkora.Editor
             ConfigureSprites();
             ConfigureRendering(overwrite);
             if (overwrite || PlayerSettings.productName != "REVKORA") ConfigurePlayer();
-            var prefab = overwrite || !Exists(CarPrefab) ? BuildCarPrefab() : AssetDatabase.LoadAssetAtPath<GameObject>(CarPrefab);
-            CreateKairo(prefab);
+            Directory.CreateDirectory(Root + "ScriptableObjects/Resources");
+            foreach (var car in Cars)
+            {
+                string path = Root + $"Prefabs/{car.folder}.prefab";
+                CreateVehicle(car.folder, car.id, overwrite || !Exists(path) ? BuildCarPrefab(car, path) : AssetDatabase.LoadAssetAtPath<GameObject>(path));
+            }
+            var showroom = LoadOrCreate(Root + "ScriptableObjects/Resources/VehicleCatalog.asset", () => ScriptableObject.CreateInstance<VehicleCatalog>());
+            showroom.vehicles = Cars.Select(c => AssetDatabase.LoadAssetAtPath<VehicleDefinition>(Root + $"ScriptableObjects/{c.folder}.asset")).ToArray();
+            EditorUtility.SetDirty(showroom);
             CreatePartCatalog();
             AssetDatabase.SaveAssets();
             if (overwrite || !Exists(ScenePath(SceneNames.Boot))) BuildBootScene();
@@ -74,7 +83,6 @@ namespace Revkora.Editor
         }
 
         // Opening a scene unloads unreferenced assets, so scene builders load these after NewScene.
-        private static VehicleDefinition Kairo => AssetDatabase.LoadAssetAtPath<VehicleDefinition>(Root + "ScriptableObjects/KairoC1.asset");
         private static Sprite Logo => AssetDatabase.LoadAssetAtPath<Sprite>(Root + "Branding/revkora-logo-primary-2500.png");
 
         private static string ScenePath(string name) => Root + "Scenes/" + name + ".unity";
@@ -215,29 +223,31 @@ namespace Revkora.Editor
             player.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        private static GameObject BuildCarPrefab()
+        private static GameObject BuildCarPrefab((string folder, string id, string paint, float wheelRadius, float length) car, string path)
         {
+            string art = Root + $"Art/Vehicles/{car.folder}/", prefix = $"rvk_vehicle_{car.id}_", CarModel = art + $"rvk_vehicle_{car.id}.fbx";
             var importer = (ModelImporter)AssetImporter.GetAtPath(CarModel);
             importer.importAnimation = importer.importCameras = importer.importLights = false;
             importer.animationType = ModelImporterAnimationType.None;
             // FBX drops metallic and emission strength, so the car uses project materials matched by name.
-            var atlas = CarTexture("atlas", TextureWrapMode.Clamp, 2048);
-            var tire = CarTexture("tire", TextureWrapMode.Repeat, 2048);
-            CarMaterial(importer, "rvk_paint_silver", "#B4BDC5", 0.75f, 0.9f, 0, atlas);
-            CarMaterial(importer, "rvk_trim_carbon", "#11151B", 0, 0.35f);
-            CarMaterial(importer, "rvk_glass", "#0B0F14", 0.1f, 0.95f);
-            CarMaterial(importer, "rvk_rubber", "#FFFFFF", 0, 0.3f, 0, tire);
-            CarMaterial(importer, "rvk_alloy", "#A7AFB6", 0.9f, 0.7f);
-            CarMaterial(importer, "rvk_lamp_front", "#D6E4EF", 0, 0.8f, 1.4f, atlas);
-            CarMaterial(importer, "rvk_lamp_rear", "#C2272B", 0, 0.8f, 0.55f, atlas);
-            CarMaterial(importer, "rvk_accent", "#F97316", 0.2f, 0.6f);
+            var atlas = CarTexture(art + prefix + "atlas.png", TextureWrapMode.Clamp, 2048);
+            var tire = CarTexture(SharedCarArt + "rvk_vehicle_kairo_c1_tire.png", TextureWrapMode.Repeat, 2048);
+            // Paint and lamps use the atlas of their own car; the other materials are shared.
+            CarMaterial(importer, art, "rvk_paint_silver", car.paint, 0.6f, 0.92f, 0, atlas);
+            CarMaterial(importer, SharedCarArt, "rvk_trim_carbon", "#11151B", 0, 0.45f);
+            CarMaterial(importer, SharedCarArt, "rvk_glass", "#3A4652", 0.85f, 0.96f);
+            CarMaterial(importer, SharedCarArt, "rvk_rubber", "#FFFFFF", 0, 0.3f, 0, tire);
+            CarMaterial(importer, SharedCarArt, "rvk_alloy", "#B4BBC2", 0.95f, 0.78f);
+            CarMaterial(importer, art, "rvk_lamp_front", "#E6F0FA", 0, 0.9f, 2.2f, atlas);
+            CarMaterial(importer, art, "rvk_lamp_rear", "#D0222A", 0, 0.92f, 0.8f, atlas);
+            CarMaterial(importer, SharedCarArt, "rvk_accent", "#F97316", 0.2f, 0.6f);
             importer.SaveAndReimport();
 
             var source = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(CarModel));
-            var root = new GameObject("KairoC1", typeof(LODGroup), typeof(VehicleVisual));
+            var root = new GameObject(car.folder, typeof(LODGroup), typeof(VehicleVisual));
             foreach (var mesh in source.GetComponentsInChildren<MeshRenderer>())
             {
-                string id = mesh.name.Substring(PartPrefix.Length, mesh.name.Length - PartPrefix.Length - "_lod0".Length);
+                string id = mesh.name.Substring(prefix.Length, mesh.name.Length - prefix.Length - "_lod0".Length);
                 var slot = root.transform.Find(id);
                 if (slot == null)
                 {
@@ -248,18 +258,18 @@ namespace Revkora.Editor
                 }
                 mesh.transform.SetParent(slot, true);
             }
-            AddGroundShadow(root.transform);
+            AddGroundShadow(root.transform, car.length);
+            root.GetComponent<VehicleVisual>().WheelRadius = car.wheelRadius;
             root.GetComponent<VehicleVisual>().RebuildLods();
-            var prefab = PrefabUtility.SaveAsPrefabAsset(root, CarPrefab);
+            var prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
             Object.DestroyImmediate(root);
             Object.DestroyImmediate(source);
             return prefab;
         }
 
         /// <summary>Textures multiply the material colour, so paint colours keep working. Phones get at most 1024 px.</summary>
-        private static Texture2D CarTexture(string name, TextureWrapMode wrap, int size)
+        private static Texture2D CarTexture(string path, TextureWrapMode wrap, int size)
         {
-            string path = Root + $"Art/Vehicles/KairoC1/{PartPrefix}{name}.png";
             var texture = (TextureImporter)AssetImporter.GetAtPath(path);
             texture.textureType = TextureImporterType.Default;
             texture.sRGBTexture = texture.mipmapEnabled = true;
@@ -277,11 +287,11 @@ namespace Revkora.Editor
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
-        private static void CarMaterial(ModelImporter importer, string name, string hex, float metallic, float smoothness, float emission = 0, Texture2D map = null)
+        private static void CarMaterial(ModelImporter importer, string folder, string name, string hex, float metallic, float smoothness, float emission = 0, Texture2D map = null)
         {
             ColorUtility.TryParseHtmlString(hex, out var color);
             // Values always come from this table, so an edit here also reaches materials that already exist.
-            var material = LoadOrCreate(Root + $"Art/Vehicles/KairoC1/{name}.mat", () => new Material(Shader.Find("Universal Render Pipeline/Lit")));
+            var material = LoadOrCreate(folder + name + ".mat", () => new Material(Shader.Find("Universal Render Pipeline/Lit")));
             material.SetColor("_BaseColor", color);
             material.SetFloat("_Metallic", metallic);
             material.SetFloat("_Smoothness", smoothness);
@@ -298,7 +308,7 @@ namespace Revkora.Editor
         }
 
         /// <summary>Soft contact shadow: grounds the car on quality levels without real-time shadows.</summary>
-        private static void AddGroundShadow(Transform car)
+        private static void AddGroundShadow(Transform car, float length)
         {
             const int w = 64, h = 128;
             var texture = LoadOrCreate(Root + "Art/Vehicles/T_GroundShadow.asset", () =>
@@ -321,7 +331,7 @@ namespace Revkora.Editor
             quad.transform.SetParent(car, false);
             quad.transform.localPosition = new Vector3(0, 0.02f, 0.085f);
             quad.transform.localRotation = Quaternion.Euler(90, 0, 0);
-            quad.transform.localScale = new Vector3(2.15f, 4.35f, 1);
+            quad.transform.localScale = new Vector3(2.15f, length + 0.42f, 1);
             var renderer = quad.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
@@ -347,26 +357,59 @@ namespace Revkora.Editor
             RenderSettings.customReflectionTexture = AssetDatabase.LoadAssetAtPath<Cubemap>(path);
         }
 
-        private static void CreateKairo(GameObject prefab)
+        /// <summary>Fictional balance. Existing assets keep their values; only the prefab link is refreshed.</summary>
+        private static void CreateVehicle(string folder, string id, GameObject prefab)
         {
-            var kairo = LoadOrCreate(Root + "ScriptableObjects/KairoC1.asset", () =>
+            var car = LoadOrCreate(Root + $"ScriptableObjects/{folder}.asset", () =>
             {
                 var k = ScriptableObject.CreateInstance<VehicleDefinition>();
-                k.id = "kairo_c1"; k.displayName = "Kairo C1"; k.performanceClass = "C";
-                k.displacementLiters = 1.6f; k.massKg = 1080; k.layout = DriveLayout.FrontWheelDrive;
-                // Fictional balance curve; 137.8 N·m at 6200 rpm is 120 hp.
-                k.torqueCurve = new[] { P(1000, 95), P(2000, 125), P(3000, 142), P(4300, 152), P(5000, 149),
-                    P(5600, 145), P(6200, 137.8f), P(6600, 122), P(7000, 100) };
+                k.id = id;
                 k.idleRpm = 900; k.launchRpm = 3000; k.redlineRpm = 6600; k.limiterRpm = 7000;
-                k.gearRatios = new[] { 3.45f, 1.95f, 1.36f, 1.05f, 0.85f }; k.finalDrive = 4.1f;
-                k.drivetrainEfficiency = 0.88f; k.shiftDelaySeconds = 0.25f;
-                k.wheelbaseM = 2.52f; k.cgHeightM = 0.52f; k.tireRadiusM = 0.3f; k.drivenAxleLoad = 0.62f;
-                k.stockTireGrip = 0.9f; k.slidingGripFactor = 0.8f; k.dragAreaM2 = 0.68f; k.rollingResistance = 0.013f;
+                k.stockTireGrip = 0.9f; k.slidingGripFactor = 0.8f; k.rollingResistance = 0.013f;
+                if (id == "kairo_r6") KairoR6(k);
+                else if (id == "vektor_aster") VektorAster(k);
+                else KairoC1(k);
                 return k;
             });
-            if (kairo.prefab != null && kairo.prefab == prefab) return;
-            kairo.prefab = prefab;
-            EditorUtility.SetDirty(kairo);
+            if (car.prefab != null && car.prefab == prefab) return;
+            car.prefab = prefab;
+            EditorUtility.SetDirty(car);
+        }
+
+        private static void KairoC1(VehicleDefinition k)
+        {
+            k.displayName = "Kairo C1"; k.performanceClass = "C"; k.displacementLiters = 1.6f; k.massKg = 1080;
+            k.layout = DriveLayout.FrontWheelDrive; k.drivenAxleLoad = 0.62f;
+            // 137.8 N·m at 6200 rpm is 120 hp.
+            k.torqueCurve = new[] { P(1000, 95), P(2000, 125), P(3000, 142), P(4300, 152), P(5000, 149),
+                P(5600, 145), P(6200, 137.8f), P(6600, 122), P(7000, 100) };
+            k.gearRatios = new[] { 3.45f, 1.95f, 1.36f, 1.05f, 0.85f }; k.finalDrive = 4.1f;
+            k.drivetrainEfficiency = 0.88f; k.shiftDelaySeconds = 0.25f;
+            k.wheelbaseM = 2.52f; k.cgHeightM = 0.52f; k.tireRadiusM = 0.3f; k.dragAreaM2 = 0.68f;
+        }
+
+        /// <summary>Naturally aspirated 3.8 L six with rear drive: about 290 hp at 6200 rpm.</summary>
+        private static void KairoR6(VehicleDefinition k)
+        {
+            k.displayName = "Kairo R6"; k.performanceClass = "A"; k.displacementLiters = 3.8f; k.cylinders = 6; k.massKg = 1490; k.priceCredits = 6000;
+            k.layout = DriveLayout.RearWheelDrive; k.drivenAxleLoad = 0.48f;
+            k.torqueCurve = new[] { P(1000, 250), P(2000, 315), P(3000, 352), P(4200, 372), P(5000, 364),
+                P(5600, 351), P(6200, 333), P(6600, 300), P(7000, 250) };
+            k.gearRatios = new[] { 3.3f, 2.1f, 1.55f, 1.22f, 1f, 0.82f }; k.finalDrive = 3.5f;
+            k.drivetrainEfficiency = 0.87f; k.shiftDelaySeconds = 0.24f; k.engineInertiaKgM2 = 0.32f;
+            k.wheelbaseM = 2.72f; k.cgHeightM = 0.5f; k.tireRadiusM = 0.335f; k.dragAreaM2 = 0.69f; k.stockTireGrip = 0.95f;
+        }
+
+        /// <summary>Factory-turbo 2.0 L with all-wheel drive: about 240 hp, strong launch and heavy driveline.</summary>
+        private static void VektorAster(VehicleDefinition k)
+        {
+            k.displayName = "Vektor Aster"; k.performanceClass = "B"; k.displacementLiters = 2; k.factoryTurbo = true; k.massKg = 1510; k.priceCredits = 7500;
+            k.layout = DriveLayout.AllWheelDrive; k.drivenAxleLoad = 1;
+            k.torqueCurve = new[] { P(1000, 150), P(2000, 265), P(2600, 325), P(3600, 335), P(4600, 325),
+                P(5400, 303), P(6000, 285), P(6600, 245), P(7000, 200) };
+            k.gearRatios = new[] { 3.4f, 2.05f, 1.45f, 1.12f, 0.92f, 0.76f }; k.finalDrive = 3.9f;
+            k.drivetrainEfficiency = 0.83f; k.shiftDelaySeconds = 0.22f;
+            k.wheelbaseM = 2.7f; k.cgHeightM = 0.53f; k.tireRadiusM = 0.32f; k.dragAreaM2 = 0.66f;
         }
 
         private static VehicleDefinition.TorquePoint P(float rpm, float torque) =>
@@ -375,7 +418,6 @@ namespace Revkora.Editor
         /// <summary>Provisional balance. Every part has a job: turbos lose low torque, traction limits power.</summary>
         private static void CreatePartCatalog()
         {
-            Directory.CreateDirectory(Root + "ScriptableObjects/Resources");
             LoadOrCreate(Root + "ScriptableObjects/Resources/PartCatalog.asset", () =>
             {
                 var c = ScriptableObject.CreateInstance<PartCatalog>();
@@ -498,7 +540,7 @@ namespace Revkora.Editor
             var turntable = new GameObject("Turntable").transform;
             turntable.rotation = Quaternion.Euler(0, 35, 0);
             Wire(new GameObject("Garage").AddComponent<GarageController>(),
-                ("vehicle", Kairo), ("turntable", turntable), ("logo", Logo));
+                ("turntable", turntable), ("dyno", BuildDynoBay()), ("logo", Logo));
             EditorSceneManager.SaveScene(scene, ScenePath(SceneNames.Garage));
         }
 
@@ -512,6 +554,54 @@ namespace Revkora.Editor
                 Backdrop(renderer, Baked(folder + renderer.name + ".png"));
 
             LogoQuad(new Vector3(-2.75f, 3.2f, -4.87f), 180, 3.2f);
+        }
+
+        /// <summary>Parts that only appear during a dyno run: straps and a second roller set for all-wheel drive.</summary>
+        private static DynoBay BuildDynoBay()
+        {
+            const float floor = -0.1f, axle = 0.03f;
+            var bay = new GameObject("Dyno Bay").transform;
+            bay.position = new Vector3(4.15f, 0, -1f);
+            var dark = Mat("M_Gantry", new Color(0.05f, 0.06f, 0.075f), 0.4f);
+            var steel = Mat("M_Roller", new Color(0.5f, 0.54f, 0.58f), 0.55f);
+            var accent = Mat("M_AccentOrange", Brand.Orange, 0.4f, 0.15f);
+            var second = new GameObject("Second Rollers").transform;
+            second.SetParent(bay, false);
+            foreach (int side in new[] { -1, 1 })
+            {
+                Box(second, "Deck", new Vector3(0, floor + 0.11f, side * 0.62f), new Vector3(2.8f, 0.22f, 0.34f), dark);
+                Box(second, "Edge", new Vector3(0, floor + 0.222f, side * 0.74f), new Vector3(2.8f, 0.006f, 0.08f), accent);
+                foreach (float z in new[] { -0.24f, 0.24f })
+                {
+                    var roller = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    roller.name = "Roller";
+                    Object.DestroyImmediate(roller.GetComponent<Collider>());
+                    roller.transform.SetParent(second, false);
+                    roller.transform.localPosition = new Vector3(side * 0.82f, axle, z);
+                    roller.transform.localRotation = Quaternion.Euler(0, 0, 90);
+                    roller.transform.localScale = new Vector3(0.34f, 0.52f, 0.34f);
+                    roller.GetComponent<Renderer>().sharedMaterial = steel;
+                }
+            }
+            // Box marks its objects static, which would freeze a part that moves.
+            foreach (var t in second.GetComponentsInChildren<Transform>()) t.gameObject.isStatic = false;
+            var straps = new Transform[2];
+            for (int i = 0; i < 2; i++)
+            {
+                straps[i] = Box(bay, "Strap", Vector3.zero, Vector3.one, accent).transform;
+                straps[i].gameObject.isStatic = false;
+                straps[i].gameObject.SetActive(false);
+            }
+            second.gameObject.SetActive(false);
+            var component = bay.gameObject.AddComponent<DynoBay>();
+            Wire(component, ("secondRollers", second.gameObject));
+            var so = new SerializedObject(component);
+            so.FindProperty("floor").floatValue = floor;
+            so.FindProperty("axle").floatValue = axle;
+            so.FindProperty("straps").arraySize = 2;
+            for (int i = 0; i < 2; i++) so.FindProperty("straps").GetArrayElementAtIndex(i).objectReferenceValue = straps[i];
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return component;
         }
 
         /// <summary>The approved logo on a sign. Mipmaps keep it clean at phone size.</summary>
@@ -608,6 +698,76 @@ namespace Revkora.Editor
             }
         }
 
+        /// <summary>Light tree between the lanes: two columns of three ambers, green and red.</summary>
+        private static StartTree BuildStartTree(Transform strip, Material body)
+        {
+            var root = new GameObject("Start Tree").transform;
+            root.SetParent(strip, false);
+            root.localPosition = new Vector3(0, 0, 7.5f);
+            Box(root, "Base", new Vector3(0, 0.08f, 0), new Vector3(0.7f, 0.16f, 0.5f), body);
+            Box(root, "Post", new Vector3(0, 0.55f, 0), new Vector3(0.14f, 0.9f, 0.14f), body);
+            Box(root, "Head", new Vector3(0, 1.72f, 0), new Vector3(0.66f, 1.56f, 0.16f), body);
+            root.localScale = Vector3.one * 1.3f;
+            var lamp = AssetDatabase.LoadAssetAtPath<Texture2D>(Root + "Art/UI/Resources/UI/lamp.png");
+            var glow = LoadOrCreate(StripArt + "T_Glow.asset", () =>
+            {
+                var t = new Texture2D(64, 64, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp };
+                for (int y = 0; y < 64; y++)
+                    for (int x = 0; x < 64; x++)
+                    {
+                        float d = new Vector2(x - 31.5f, y - 31.5f).magnitude / 31.5f;
+                        t.SetPixel(x, y, new Color(1, 1, 1, Mathf.Pow(Mathf.Clamp01(1 - d), 2.4f)));
+                    }
+                t.Apply();
+                return t;
+            });
+            Material Tinted(string name, Texture2D texture, Color color) => LoadOrCreate(StripArt + name + ".mat", () =>
+            {
+                var m = Transparent(texture);
+                m.SetColor("_BaseColor", color);
+                return m;
+            });
+            var amber = new Color(1, 0.62f, 0.12f);
+            var green = new Color(0.25f, 1, 0.45f);
+            var red = new Color(1, 0.22f, 0.2f);
+            var off = Tinted("M_LampOff", lamp, new Color(0.16f, 0.18f, 0.21f));
+            var lit = new[] { Tinted("M_LampAmber", lamp, amber), Tinted("M_LampGreen", lamp, green), Tinted("M_LampRed", lamp, red) };
+            var halo = new[] { Tinted("M_GlowAmber", glow, amber), Tinted("M_GlowGreen", glow, green), Tinted("M_GlowRed", glow, red) };
+            var lamps = new System.Collections.Generic.List<Object>();
+            var glows = new System.Collections.Generic.List<Object>();
+            Renderer Quad(Transform parent, string name, Vector3 at, float size, Material material)
+            {
+                var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                quad.name = name;
+                Object.DestroyImmediate(quad.GetComponent<Collider>());
+                quad.transform.SetParent(parent, false);
+                quad.transform.localPosition = at;
+                quad.transform.localScale = Vector3.one * size;
+                Backdrop(quad.GetComponent<MeshRenderer>(), material);
+                return quad.GetComponent<Renderer>();
+            }
+            for (int lane = 0; lane < 2; lane++)
+                for (int i = 0; i < StartTree.LampsPerLane; i++)
+                {
+                    var at = new Vector3(lane == 0 ? -0.17f : 0.17f, 2.32f - i * 0.3f, -0.09f);
+                    lamps.Add(Quad(root, $"Lamp {lane} {i}", at, 0.27f, off));
+                    var shine = Quad(root, $"Glow {lane} {i}", at + Vector3.back * 0.02f, 1.1f, halo[Mathf.Max(0, i - 2)]).gameObject;
+                    shine.SetActive(false);
+                    glows.Add(shine);
+                }
+            var tree = root.gameObject.AddComponent<StartTree>();
+            Wire(tree, ("off", off));
+            var so = new SerializedObject(tree);
+            foreach (var (field, values) in new[] { ("lit", lit.Cast<Object>().ToList()), ("lamps", lamps), ("glows", glows) })
+            {
+                var array = so.FindProperty(field);
+                array.arraySize = values.Count;
+                for (int i = 0; i < values.Count; i++) array.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return tree;
+        }
+
         private static void BuildStripScene()
         {
             // Linear values shared with tools/blender/build_strip.py, so the ground fades into the skyline.
@@ -639,7 +799,7 @@ namespace Revkora.Editor
             var car = new GameObject("Car Anchor").transform;
             car.position = new Vector3(2.4f, 0, 0);
             Wire(new GameObject("Strip Controller").AddComponent<StripController>(),
-                ("vehicle", Kairo), ("carAnchor", car), ("raceCamera", camera));
+                ("tree", BuildStartTree(strip, gantry)), ("carAnchor", car), ("raceCamera", camera));
             EditorSceneManager.SaveScene(scene, ScenePath(SceneNames.Strip));
         }
     }

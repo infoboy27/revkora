@@ -6,6 +6,21 @@ using UnityEngine;
 
 namespace Revkora.Persistence
 {
+    /// <summary>Setup and records of one car. Parts are bought per car.</summary>
+    [Serializable]
+    public class CarSave
+    {
+        public string id;
+        public List<string> equippedParts = new List<string>();
+        public float finalDriveScale = 1f;
+        public double bestElapsedSeconds;
+        /// <summary>Best time with exactly the setup named by setupKey; it sets the time category.</summary>
+        public string setupKey = "";
+        public double setupBestSeconds;
+        /// <summary>Seconds the driver adds to the predicted time in bracket racing.</summary>
+        public float dialOffset;
+    }
+
     [Serializable]
     public class SaveData
     {
@@ -13,15 +28,20 @@ namespace Revkora.Persistence
         public int version = CurrentVersion;
         public List<LedgerEntry> ledger = new List<LedgerEntry>();
         public List<string> ownedParts = new List<string>();
-        public List<string> equippedParts = new List<string>();
-        /// <summary>Saves made before the part catalog; moved to equippedParts when loaded.</summary>
-        public string equippedTire = "";
-        public float finalDriveScale = 1f;
+        public List<CarSave> cars = new List<CarSave>();
+        public List<string> ownedCars = new List<string>();
+        public string selectedCar = "";
+        public int raceClass;
         public bool automaticShift;
         public bool spanish = true;
-        public double bestElapsedSeconds;
         public float volume = 0.7f;
         public bool tutorialDone;
+
+        // Fields of single-car saves; moved into cars when loaded.
+        public List<string> equippedParts = new List<string>();
+        public string equippedTire = "";
+        public float finalDriveScale = 1f;
+        public double bestElapsedSeconds;
     }
 
     /// <summary>Local JSON save, replaced atomically where the platform allows, with a backup for recovery.</summary>

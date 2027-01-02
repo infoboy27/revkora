@@ -107,6 +107,14 @@ namespace Revkora.UI
                 primary ? Brand.Carbon : Brand.Ice, TextAlignmentOptions.Center, primary ? FontStyles.Bold : FontStyles.Normal);
         }
 
+        /// <summary>A chosen option is filled, so it reads at a glance and not only by text colour.</summary>
+        public static void Select(TextMeshProUGUI label, bool on)
+        {
+            label.transform.parent.GetComponent<Image>().color = on ? Brand.Orange : Brand.Asphalt;
+            label.color = on ? Brand.Carbon : Brand.Ice;
+            label.fontStyle = on ? FontStyles.Bold : FontStyles.Normal;
+        }
+
         public static HoldButton Hold(Transform parent, string name, Rect r, string label,
             string art, Action<float, double> changed, bool progressive = false)
         {

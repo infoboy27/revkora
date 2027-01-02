@@ -13,6 +13,7 @@ namespace Revkora.Audio
         private volatile float _rpm = 900, _load, _spin, _volume = 1;
         private volatile float _beepHz;
         private volatile bool _beepPending, _shiftPending;
+        private volatile float _firing = 1;
         private volatile float _boost, _shiftSeconds = 0.25f;
 
         private double _phase, _smoothRpm = 900, _smoothLoad, _smoothSpin, _smoothVolume, _lowpass, _noiseBand;
@@ -34,6 +35,9 @@ namespace Revkora.Audio
             _spin = wheelSpin ? 1 : 0;
             _volume = Math.Max(0, Math.Min(1, volume));
         }
+
+        /// <summary>More cylinders fire more often, which raises and smooths the note.</summary>
+        public void Cylinders(int count) => _firing = Math.Max(2, Math.Min(12, count)) / 4f;
 
         public void Beep(float hz) { _beepHz = hz; _beepPending = true; }
         /// <summary>Starts a gear change lasting as long as the simulated one.</summary>
@@ -76,11 +80,12 @@ namespace Revkora.Audio
                 _smoothSpin += (_spin - _smoothSpin) * ease;
                 _smoothVolume += (_volume - _smoothVolume) * ease;
 
-                // Four-stroke four-cylinder: two firings per revolution, plus half orders for roughness.
+                // Four-stroke: cylinders / 2 firings per revolution, plus half orders for roughness.
                 _phase += TwoPi * _smoothRpm * pitch / 60 / _rate;
-                if (_phase > TwoPi * 2) _phase -= TwoPi * 2;
-                double tone = 0.55 * Math.Sin(2 * _phase) + 0.3 * Math.Sin(4 * _phase + 0.6) + 0.17 * Math.Sin(6 * _phase + 1.1)
-                    + 0.22 * Math.Sin(_phase) + 0.12 * Math.Sin(1.5 * _phase) + 0.1 * Math.Sin(8 * _phase);
+                if (_phase > TwoPi * 4) _phase -= TwoPi * 4;
+                double p = _phase * _firing;
+                double tone = 0.55 * Math.Sin(2 * p) + 0.3 * Math.Sin(4 * p + 0.6) + 0.17 * Math.Sin(6 * p + 1.1)
+                    + 0.22 * Math.Sin(p) + 0.12 * Math.Sin(1.5 * p) + 0.1 * Math.Sin(8 * p);
                 tone = Math.Tanh(tone * (1.1 + 1.6 * _smoothLoad));
                 double cutoff = 500 + 3200 * _smoothLoad + 0.25 * _smoothRpm;
                 _lowpass += (tone - _lowpass) * (1 - Math.Exp(-TwoPi * cutoff / _rate));

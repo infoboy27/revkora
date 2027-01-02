@@ -11,20 +11,23 @@ namespace Revkora.Vehicles
         private static readonly float[] ScreenHeights = { 0.15f, 0.05f, 0.005f };
 
         [SerializeField] private float wheelRadius = 0.3f;
-        private readonly List<Transform> _wheels = new List<Transform>();
+        private readonly List<Transform> _front = new List<Transform>(), _rear = new List<Transform>();
 
+        public float WheelRadius { set => wheelRadius = value; }
         public PartSlot[] Slots => GetComponentsInChildren<PartSlot>(true);
 
         private void Awake()
         {
             foreach (var slot in Slots)
-                if (slot.slotId.StartsWith("wheel_")) _wheels.Add(slot.transform);
+                if (slot.slotId.StartsWith("wheel_")) (slot.slotId[6] == 'F' ? _front : _rear).Add(slot.transform);
         }
 
-        public void SetDistance(float meters)
+        /// <summary>Turns the wheels of the chosen axles; on the dyno only the driven ones move.</summary>
+        public void SetDistance(float meters, bool front = true, bool rear = true)
         {
             var spin = Quaternion.Euler(meters / wheelRadius * Mathf.Rad2Deg % 360f, 0, 0);
-            foreach (var w in _wheels) w.localRotation = spin;
+            if (front) foreach (var w in _front) w.localRotation = spin;
+            if (rear) foreach (var w in _rear) w.localRotation = spin;
         }
 
         /// <summary>Fits a part whose root sits at the slot pivot. Returns false for an unknown slot.</summary>

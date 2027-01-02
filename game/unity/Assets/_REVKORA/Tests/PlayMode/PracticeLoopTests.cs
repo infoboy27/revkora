@@ -79,8 +79,20 @@ namespace Revkora.Tests.PlayMode
             Click("Dyno");
             var panel = Object.FindFirstObjectByType<UpgradePanel>();
             Assert.IsTrue(panel.Pulling);
+            var car = Object.FindFirstObjectByType<Revkora.Vehicles.VehicleVisual>().transform;
+            var home = car.parent;
+            yield return Until(() => panel.OnDyno, 3);
+            yield return new WaitForSecondsRealtime(0.5f);
+            Transform Wheel(string id) => car.Find(id);
+            Assert.AreEqual(0.434f, Wheel("wheel_FL").position.y, 0.03f, "driven wheels rest on the rollers");
+            Assert.AreEqual(0.2f, Wheel("wheel_RL").position.y, 0.03f, "the free axle stays on the floor");
+            var still = Wheel("wheel_RL").localRotation;
+            yield return new WaitForSecondsRealtime(0.5f);
+            Assert.AreEqual(still, Wheel("wheel_RL").localRotation);
             Time.timeScale = 8;
             yield return Until(() => !panel.Pulling, 5);
+            Assert.AreEqual(home, car.parent);
+            Assert.AreEqual(Vector3.zero, car.localPosition);
             Time.timeScale = 1;
             Click("CloseUpgrades");
             Assert.NotNull(GameObject.Find("Race"));
@@ -256,7 +268,7 @@ namespace Revkora.Tests.PlayMode
             yield return null;
             Time.timeScale = 1;
             Assert.AreEqual(5000, GameSession.Garage.Credits);
-            Assert.AreEqual(0, GameSession.Garage.Data.bestElapsedSeconds);
+            Assert.AreEqual(0, GameSession.Garage.Car.bestElapsedSeconds);
             Assert.IsTrue(GameSession.Garage.Data.tutorialDone);
 
             strip.InputOverride = () => (new DriveInput(), true);
@@ -292,6 +304,40 @@ namespace Revkora.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator ShowroomClassesAndABracketHandicapWorkTogether()
+        {
+            yield return SceneManager.LoadSceneAsync(SceneNames.Garage);
+            yield return null;
+            void Click(string name) => GameObject.Find(name).GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            bool Enabled(string name) => GameObject.Find(name).GetComponent<UnityEngine.UI.Button>().interactable;
+            for (int i = 0; i < (int)RaceClass.Muscle; i++) Click("ClassNext");
+            Assert.IsFalse(Enabled("Race"), "the stock hatchback is not a muscle car");
+            Click("CarNext");
+            Assert.AreEqual("kairo_r6", GameSession.Vehicle.id);
+            Assert.IsTrue(Enabled("Race"));
+            Assert.IsFalse(Enabled("BuyCar"), "5,000 GC are not enough");
+            Assert.IsFalse(Enabled("OpenUpgrades"));
+            for (int i = (int)RaceClass.Muscle; i > (int)RaceClass.Bracket; i--) Click("ClassPrev");
+            double dial = GameSession.DialIn(GameSession.MatchSeconds());
+            Click("DialUp");
+            Assert.AreEqual(dial + 0.05, GameSession.DialIn(GameSession.MatchSeconds()), 1e-6);
+
+            yield return SceneManager.LoadSceneAsync(SceneNames.Strip);
+            yield return null;
+            var strip = Object.FindFirstObjectByType<StripController>();
+            strip.InputOverride = () => strip.Session.Phase == RacePhase.Running
+                ? (new DriveInput { Throttle = 1, ShiftUp = strip.Session.Simulation.EngineRpm >= 6500 }, false)
+                : (new DriveInput { Throttle = 0.28 }, true);
+            strip.BeginCountdown();
+            Time.timeScale = 8;
+            yield return Until(() => strip.Session.Phase == RacePhase.Finished, 30);
+            yield return null;
+            Time.timeScale = 1;
+            Assert.IsTrue(strip.Outcome.HasValue);
+            Assert.AreEqual(5000, GameSession.Garage.Credits, "a test drive pays nothing");
+        }
+
+        [UnityTest]
         public IEnumerator FullRunFinishesRewardsAndRestarts()
         {
             yield return SceneManager.LoadSceneAsync(SceneNames.Strip);
@@ -306,9 +352,8 @@ namespace Revkora.Tests.PlayMode
             while (strip.Session.Phase != RacePhase.Finished && Time.realtimeSinceStartup < limit) yield return null;
             yield return null;
             Assert.AreEqual(RacePhase.Finished, strip.Session.Phase);
-            Assert.NotNull(strip.RivalResult);
-            Assert.AreEqual(RivalDriver.PlayerWins(strip.Session.Result, strip.RivalResult) ? 5150 : 5100, GameSession.Garage.Credits);
-            Assert.AreEqual(strip.Session.Result.ElapsedSeconds, GameSession.Garage.Data.bestElapsedSeconds);
+            Assert.AreEqual(strip.Outcome.Value.playerWins ? 5150 : 5100, GameSession.Garage.Credits);
+            Assert.AreEqual(strip.Session.Result.ElapsedSeconds, GameSession.Garage.Car.bestElapsedSeconds);
             Assert.NotNull(GameObject.Find("Results"));
             strip.Restart();
             yield return null;

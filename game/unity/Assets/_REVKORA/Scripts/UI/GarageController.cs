@@ -1,65 +1,106 @@
 using Revkora.Core;
+using Revkora.Racing;
 using Revkora.Tuning;
 using Revkora.Vehicles;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 namespace Revkora.UI
 {
     public sealed class GarageController : MonoBehaviour
     {
-        private const float FinalDriveStep = 0.05f;
+        private const float FinalDriveStep = 0.05f, DialStep = 0.05f, MaxDialOffset = 0.5f, UpgradeViewYaw = 6f;
+        private static readonly RaceClass[] Classes = (RaceClass[])System.Enum.GetValues(typeof(RaceClass));
 
-        [SerializeField] private VehicleDefinition vehicle;
         [SerializeField] private Transform turntable;
         [SerializeField] private Sprite logo;
+        [SerializeField] private DynoBay dyno;
 
-        private TextMeshProUGUI _title, _credits, _best, _specs, _drive, _upgrades, _shift, _language, _volume, _race, _tutorial;
-
-        private GameObject _menu;
+        private TextMeshProUGUI _car, _credits, _best, _specs, _drive, _upgrades, _shift, _language, _volume, _race, _tutorial, _buy, _class, _rules, _category;
+        private GameObject _menu, _cars, _dialDown, _dialUp;
+        private VehicleVisual _visual;
+        private Transform _camera;
+        private Quaternion _menuView;
+        private bool _wasMounted;
+        private static readonly Vector3 DynoTarget = new Vector3(-2.1f, 0.75f, 0.6f);
 
         public UpgradePanel Upgrades { get; private set; }
+        private static VehicleDefinition Vehicle => GameSession.Vehicle;
 
         private void Start()
         {
-            var visual = Instantiate(vehicle.prefab, turntable, false).GetComponent<VehicleVisual>();
+            _camera = Camera.main.transform;
+            _menuView = _camera.rotation;
             var ui = UiFactory.Canvas("GarageUI");
             var mark = UiFactory.Panel(ui, "Logo", new Rect(0.03f, 0.87f, 0.24f, 0.09f), Color.white);
             mark.sprite = logo;
             mark.preserveAspect = true;
-            _credits = UiFactory.Text(ui, "Credits", new Rect(0.72f, 0.88f, 0.25f, 0.07f), 40, Brand.Ice, TextAlignmentOptions.MidlineRight, FontStyles.Bold);
+            _credits = UiFactory.Text(ui, "Credits", new Rect(0.72f, 0.9f, 0.25f, 0.07f), 40, Brand.Ice, TextAlignmentOptions.MidlineRight, FontStyles.Bold);
 
-            var panel = UiFactory.Card(ui, "Panel", new Rect(0.68f, 0.06f, 0.29f, 0.78f)).transform;
+            var cars = UiFactory.Card(ui, "Cars", new Rect(0.03f, 0.04f, 0.6f, 0.15f)).transform;
+            _cars = cars.gameObject;
+            UiFactory.Button(cars, "CarPrev", new Rect(0.015f, 0.14f, 0.07f, 0.72f), () => StepCar(-1)).text = "<";
+            _car = UiFactory.Text(cars, "CarName", new Rect(0.11f, 0.5f, 0.4f, 0.42f), 44, Brand.Ice, style: FontStyles.Bold);
+            _specs = UiFactory.Text(cars, "Specs", new Rect(0.11f, 0.1f, 0.5f, 0.36f), 24, Brand.Ice);
+            _best = UiFactory.Text(cars, "Best", new Rect(0.5f, 0.5f, 0.38f, 0.42f), 28, Brand.Green, TextAlignmentOptions.MidlineRight);
+            _buy = UiFactory.Button(cars, "BuyCar", new Rect(0.62f, 0.14f, 0.27f, 0.72f), BuyCar, true);
+            UiFactory.Button(cars, "CarNext", new Rect(0.915f, 0.14f, 0.07f, 0.72f), () => StepCar(1)).text = ">";
+
+            var panel = UiFactory.Card(ui, "Panel", new Rect(0.69f, 0.04f, 0.28f, 0.84f)).transform;
             _menu = panel.gameObject;
-            _title = UiFactory.Text(panel, "Title", new Rect(0.06f, 0.89f, 0.88f, 0.09f), 44, Brand.Ice, style: FontStyles.Bold);
-            _specs = UiFactory.Text(panel, "Specs", new Rect(0.06f, 0.82f, 0.88f, 0.06f), 24, Brand.Ice);
-            _best = UiFactory.Text(panel, "Best", new Rect(0.06f, 0.74f, 0.88f, 0.07f), 30, Brand.Green);
-            _drive = UiFactory.Text(panel, "FinalDrive", new Rect(0.24f, 0.61f, 0.52f, 0.1f), 28, Brand.Ice, TextAlignmentOptions.Center);
-            UiFactory.Button(panel, "DriveDown", new Rect(0.06f, 0.61f, 0.16f, 0.1f), () => StepDrive(-1)).text = "-";
-            UiFactory.Button(panel, "DriveUp", new Rect(0.78f, 0.61f, 0.16f, 0.1f), () => StepDrive(1)).text = "+";
-            _upgrades = UiFactory.Button(panel, "OpenUpgrades", new Rect(0.06f, 0.48f, 0.88f, 0.1f), () => ShowUpgrades(true));
+            UiFactory.Button(panel, "ClassPrev", new Rect(0.05f, 0.885f, 0.14f, 0.09f), () => StepClass(-1)).text = "<";
+            _class = UiFactory.Text(panel, "Class", new Rect(0.2f, 0.885f, 0.6f, 0.09f), 38, Brand.Orange, TextAlignmentOptions.Center, FontStyles.Bold);
+            UiFactory.Button(panel, "ClassNext", new Rect(0.81f, 0.885f, 0.14f, 0.09f), () => StepClass(1)).text = ">";
+            _rules = UiFactory.Text(panel, "Rules", new Rect(0.06f, 0.735f, 0.88f, 0.14f), 25, Brand.Ice, TextAlignmentOptions.Center);
+            _dialDown = UiFactory.Button(panel, "DialDown", new Rect(0.05f, 0.635f, 0.14f, 0.085f), () => StepDial(-1)).transform.parent.gameObject;
+            _dialUp = UiFactory.Button(panel, "DialUp", new Rect(0.81f, 0.635f, 0.14f, 0.085f), () => StepDial(1)).transform.parent.gameObject;
+            _dialDown.GetComponentInChildren<TextMeshProUGUI>().text = "-";
+            _dialUp.GetComponentInChildren<TextMeshProUGUI>().text = "+";
+            _category = UiFactory.Text(panel, "Category", new Rect(0.2f, 0.625f, 0.6f, 0.105f), 28, Brand.Green, TextAlignmentOptions.Center, FontStyles.Bold);
+            UiFactory.Button(panel, "DriveDown", new Rect(0.05f, 0.525f, 0.14f, 0.085f), () => StepDrive(-1)).text = "-";
+            _drive = UiFactory.Text(panel, "FinalDrive", new Rect(0.2f, 0.525f, 0.6f, 0.085f), 27, Brand.Ice, TextAlignmentOptions.Center);
+            UiFactory.Button(panel, "DriveUp", new Rect(0.81f, 0.525f, 0.14f, 0.085f), () => StepDrive(1)).text = "+";
+            _upgrades = UiFactory.Button(panel, "OpenUpgrades", new Rect(0.05f, 0.415f, 0.9f, 0.09f), () => ShowUpgrades(true));
             _upgrades.color = Brand.Orange;
             _upgrades.fontStyle = FontStyles.Bold;
-            _shift = UiFactory.Button(panel, "Shift", new Rect(0.06f, 0.36f, 0.88f, 0.1f), ToggleShift);
-            _language = UiFactory.Button(panel, "Language", new Rect(0.06f, 0.24f, 0.42f, 0.1f), ToggleLanguage);
-            _volume = UiFactory.Button(panel, "Volume", new Rect(0.52f, 0.24f, 0.42f, 0.1f), CycleVolume);
-            _race = UiFactory.Button(panel, "Race", new Rect(0.06f, 0.04f, 0.56f, 0.16f),
-                () => OpenStrip(!GameSession.Garage.Data.tutorialDone && GameSession.Garage.Data.bestElapsedSeconds <= 0), true);
-            _tutorial = UiFactory.Button(panel, "Tutorial", new Rect(0.65f, 0.04f, 0.29f, 0.16f), () => OpenStrip(true));
-            Upgrades = UpgradePanel.Create(ui, vehicle, visual, Refresh, () => ShowUpgrades(false));
-            Refresh();
+            _shift = UiFactory.Button(panel, "Shift", new Rect(0.05f, 0.31f, 0.9f, 0.085f), ToggleShift);
+            _language = UiFactory.Button(panel, "Language", new Rect(0.05f, 0.21f, 0.44f, 0.085f), ToggleLanguage);
+            _volume = UiFactory.Button(panel, "Volume", new Rect(0.51f, 0.21f, 0.44f, 0.085f), CycleVolume);
+            _race = UiFactory.Button(panel, "Race", new Rect(0.05f, 0.03f, 0.58f, 0.155f),
+                () => OpenStrip(!GameSession.Garage.Data.tutorialDone && GameSession.Garage.Data.cars.TrueForAll(c => c.bestElapsedSeconds <= 0)), true);
+            _tutorial = UiFactory.Button(panel, "Tutorial", new Rect(0.65f, 0.03f, 0.3f, 0.155f), () => OpenStrip(true));
+            Upgrades = UpgradePanel.Create(ui, dyno, Refresh, () => ShowUpgrades(false));
+            ShowCar();
         }
 
         public void ShowUpgrades(bool open)
         {
             _menu.SetActive(!open);
+            _cars.SetActive(!open);
             Upgrades.gameObject.SetActive(open);
             if (open) Upgrades.Select(Upgrades.Slot);
             else Refresh();
         }
 
-        private void Update() => turntable.Rotate(0, 12f * Time.deltaTime, 0);
+        private void Update()
+        {
+            turntable.Rotate(0, 12f * Time.deltaTime, 0);
+            bool mounted = Upgrades.OnDyno;
+            if (mounted != _wasMounted)
+            {
+                // Cut while the screen is dark.
+                _wasMounted = mounted;
+                _camera.rotation = View(mounted);
+            }
+            _camera.rotation = Quaternion.Slerp(_camera.rotation, View(mounted), 1 - Mathf.Exp(-7 * Time.deltaTime));
+        }
+
+        /// <summary>The upgrade panel covers the right side, so the view turns until the car sits on the left.</summary>
+        private Quaternion View(bool mounted) => mounted
+            ? Quaternion.LookRotation(dyno.transform.position + DynoTarget - _camera.position)
+            : Quaternion.Euler(0, Upgrades.gameObject.activeSelf ? UpgradeViewYaw : 0, 0) * _menuView;
 
         /// <summary>A player with no recorded run starts with the tutorial.</summary>
         private static void OpenStrip(bool tutorial)
@@ -68,9 +109,47 @@ namespace Revkora.UI
             SceneManager.LoadScene(SceneNames.Strip);
         }
 
+        private void ShowCar()
+        {
+            if (_visual != null) Destroy(_visual.gameObject);
+            _visual = Instantiate(Vehicle.prefab, turntable, false).GetComponent<VehicleVisual>();
+            Upgrades.SetCar(Vehicle, _visual);
+            Refresh();
+        }
+
+        public void StepCar(int direction)
+        {
+            var all = VehicleCatalog.Default.vehicles;
+            int i = System.Array.IndexOf(all, Vehicle);
+            GameSession.Garage.SelectCar(all[(i + direction + all.Length) % all.Length].id);
+            ShowCar();
+        }
+
+        private void BuyCar()
+        {
+            GameSession.Garage.TryBuyCar(Vehicle.id, Vehicle.priceCredits);
+            Refresh();
+        }
+
+        public void StepClass(int direction)
+        {
+            var d = GameSession.Garage.Data;
+            d.raceClass = (d.raceClass + direction + Classes.Length) % Classes.Length;
+            GameSession.Garage.Save();
+            Refresh();
+        }
+
+        private void StepDial(int direction)
+        {
+            var car = GameSession.Garage.Car;
+            car.dialOffset = Mathf.Clamp(Mathf.Round((car.dialOffset + direction * DialStep) * 100) / 100, -MaxDialOffset, MaxDialOffset);
+            GameSession.Garage.Save();
+            Refresh();
+        }
+
         private void StepDrive(int direction)
         {
-            GameSession.Garage.SetFinalDrive(GameSession.Garage.Data.finalDriveScale + direction * FinalDriveStep);
+            GameSession.Garage.SetFinalDrive(GameSession.Garage.Car.finalDriveScale + direction * FinalDriveStep);
             Refresh();
         }
 
@@ -99,18 +178,45 @@ namespace Revkora.UI
         private void Refresh()
         {
             var g = GameSession.Garage;
-            _title.text = Strings.Get("garage") + "  /  " + vehicle.displayName;
+            bool owned = g.OwnsSelected;
+            _car.text = Vehicle.displayName;
             _credits.text = Strings.Get("credits", g.Credits);
-            _best.text = Strings.Get("best", Strings.Time(g.Data.bestElapsedSeconds));
-            var spec = GameSession.TunedSpec(vehicle);
-            _specs.text = Strings.Get("specs", spec.Torque.Peaks(spec.IdleRpm, spec.RedlineRpm).hp, spec.MassKg, spec.GearRatios.Length);
-            _drive.text = Strings.Get("final_drive", vehicle.finalDrive * TuningSetup.ClampFinalDrive(g.Data.finalDriveScale));
-            _upgrades.text = Strings.Get("open_upgrades");
+            _best.text = Strings.Get("best", Strings.Time(g.Car.bestElapsedSeconds));
+            _best.gameObject.SetActive(owned);
+            var spec = GameSession.TunedSpec(Vehicle);
+            _specs.text = Strings.Get("specs", spec.Torque.Peaks(spec.IdleRpm, spec.RedlineRpm).hp, spec.MassKg, spec.GearRatios.Length, Strings.Get("drive_" + Vehicle.layout));
+            long missing = Vehicle.priceCredits - g.Credits;
+            _buy.text = missing > 0 ? Strings.Get("missing", missing) : Strings.Get("buy", Vehicle.priceCredits);
+            _buy.GetComponentInParent<Button>(true).interactable = missing <= 0;
+            _buy.transform.parent.gameObject.SetActive(!owned);
+
+            var c = (RaceClass)Mathf.Clamp(g.Data.raceClass, 0, Classes.Length - 1);
+            bool allowed = GameSession.Allowed(c);
+            double time = GameSession.MatchSeconds();
+            _class.text = Strings.Get("class_" + c);
+            _rules.text = Strings.Get((allowed ? "rules_" : "reject_") + c);
+            _rules.color = allowed ? Brand.Ice : Brand.Red;
+            _category.text = c == RaceClass.Index ? Strings.Get("index_line", RaceRules.IndexFor(time), time)
+                : c == RaceClass.Bracket ? Strings.Get("dial_line", GameSession.DialIn(time), time)
+                : Strings.Get("category_line", Strings.Get("tier_" + TimeCategory.For(time)), Range(TimeCategory.For(time)), time);
+            _category.rectTransform.anchorMin = new Vector2(c == RaceClass.Bracket ? 0.2f : 0.03f, _category.rectTransform.anchorMin.y);
+            _category.rectTransform.anchorMax = new Vector2(c == RaceClass.Bracket ? 0.8f : 0.97f, _category.rectTransform.anchorMax.y);
+            _dialDown.SetActive(c == RaceClass.Bracket);
+            _dialUp.SetActive(c == RaceClass.Bracket);
+            _race.GetComponentInParent<Button>(true).interactable = allowed;
+
+            _drive.text = Strings.Get("final_drive", Vehicle.finalDrive * TuningSetup.ClampFinalDrive(g.Car.finalDriveScale));
+            _upgrades.text = Strings.Get(owned ? "open_upgrades" : "buy_first");
+            _upgrades.GetComponentInParent<Button>(true).interactable = owned;
             _shift.text = Strings.Get(g.Data.automaticShift ? "auto" : "manual");
             _language.text = Strings.Get("language");
             _volume.text = Strings.Get("volume", Mathf.RoundToInt(g.Data.volume * 100));
-            _race.text = Strings.Get("race");
+            _race.text = Strings.Get(owned ? "race" : "test_drive");
             _tutorial.text = Strings.Get("tutorial");
         }
+
+        private static string Range(int tier) => tier == 0 ? Strings.Get("range_slow", TimeCategory.Quick(0))
+            : tier == TimeCategory.Count - 1 ? Strings.Get("range_quick", TimeCategory.Slow(tier))
+            : Strings.Get("range", TimeCategory.Quick(tier), TimeCategory.Slow(tier));
     }
 }

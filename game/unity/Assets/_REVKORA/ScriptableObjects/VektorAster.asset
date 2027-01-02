@@ -1,0 +1,70 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ae9f49553041ef740a586f3bffe91bd5, type: 3}
+  m_Name: VektorAster
+  m_EditorClassIdentifier: Revkora.Vehicles::Revkora.Vehicles.VehicleDefinition
+  id: vektor_aster
+  definitionVersion: 1
+  displayName: Vektor Aster
+  performanceClass: B
+  prefab: {fileID: 302178026978533183, guid: b288614ed3c64d34b967621dbb9ccbf7, type: 3}
+  priceCredits: 7500
+  displacementLiters: 2
+  cylinders: 4
+  factoryTurbo: 1
+  torqueCurve:
+  - rpm: 1000
+    torqueNm: 150
+  - rpm: 2000
+    torqueNm: 265
+  - rpm: 2600
+    torqueNm: 325
+  - rpm: 3600
+    torqueNm: 335
+  - rpm: 4600
+    torqueNm: 325
+  - rpm: 5400
+    torqueNm: 303
+  - rpm: 6000
+    torqueNm: 285
+  - rpm: 6600
+    torqueNm: 245
+  - rpm: 7000
+    torqueNm: 200
+  idleRpm: 900
+  launchRpm: 3000
+  redlineRpm: 6600
+  limiterRpm: 7000
+  layout: 2
+  gearRatios:
+  - 3.4
+  - 2.05
+  - 1.45
+  - 1.12
+  - 0.92
+  - 0.76
+  finalDrive: 3.9
+  drivetrainEfficiency: 0.83
+  shiftDelaySeconds: 0.22
+  engineInertiaKgM2: 0.25
+  clutchReleaseSeconds: 0.7
+  clutchSpoolSeconds: 0.8
+  massKg: 1510
+  wheelbaseM: 2.7
+  cgHeightM: 0.53
+  tireRadiusM: 0.32
+  drivenAxleLoad: 1
+  stockTireGrip: 0.9
+  slidingGripFactor: 0.8
+  slipSensitivity: 0.25
+  dragAreaM2: 0.66
+  rollingResistance: 0.013

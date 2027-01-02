@@ -3,6 +3,7 @@ using Revkora.Core;
 using Revkora.Garage;
 using Revkora.Persistence;
 using Revkora.Physics;
+using Revkora.Racing;
 using Revkora.Tuning;
 using Revkora.Vehicles;
 using UnityEngine;
@@ -43,12 +44,42 @@ namespace Revkora.UI
             TutorialRequested = false;
         }
 
+        public static VehicleDefinition Vehicle => VehicleCatalog.Default.Find(Garage.Data.selectedCar);
+
+        public static RaceCar Entry(VehicleDefinition v) => new RaceCar
+        {
+            Id = v.id, Stock = v.ToSpec(), FactoryTurbo = v.factoryTurbo, Liters = v.displacementLiters,
+            RearDrive = v.layout == DriveLayout.RearWheelDrive
+        };
+
+        public static bool Allowed(RaceClass c) => RaceRules.Allows(c, Entry(Vehicle), Garage.Installed());
+
+        /// <summary>The saved class, or Open when the current car is not legal for it.</summary>
+        public static RaceClass Class
+        {
+            get
+            {
+                var c = (RaceClass)Garage.Data.raceClass;
+                return System.Enum.IsDefined(typeof(RaceClass), c) && Allowed(c) ? c : RaceClass.Open;
+            }
+        }
+
+        /// <summary>Time used for matching: the predicted clean run or a better recorded one with the same setup.</summary>
+        public static double MatchSeconds()
+        {
+            double estimate = PerformanceEstimate.Run(TunedSpec(Vehicle)).ElapsedSeconds, best = Garage.SetupBestSeconds;
+            return best > 0 && best < estimate ? best : estimate;
+        }
+
+        /// <summary>Dial-in written on the window: matching time, rounded down to hundredths, plus the driver's margin.</summary>
+        public static double DialIn(double matchSeconds) => System.Math.Round(System.Math.Floor(matchSeconds * 100) / 100 + Garage.Car.dialOffset, 2);
+
         public static VehicleSpec TunedSpec(VehicleDefinition vehicle) => TunedSpec(vehicle, Garage.Installed());
 
         public static VehicleSpec TunedSpec(VehicleDefinition vehicle, IReadOnlyList<PartSpec> parts) =>
-            new TuningSetup { FinalDriveScale = Garage.Data.finalDriveScale, Parts = parts }.Apply(vehicle.ToSpec());
+            new TuningSetup { FinalDriveScale = Garage.Car.finalDriveScale, Parts = parts }.Apply(vehicle.ToSpec());
 
         /// <summary>Turbo whistle and blow-off strength for the installed parts.</summary>
-        public static float Boost => (Garage.Equipped(UpgradeSlot.Turbo)?.level ?? 0) * 0.5f;
+        public static float Boost => Mathf.Max(Vehicle.factoryTurbo ? 0.5f : 0, (Garage.Equipped(UpgradeSlot.Turbo)?.level ?? 0) * 0.5f);
     }
 }
