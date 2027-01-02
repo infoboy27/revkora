@@ -6,6 +6,9 @@ using Revkora.Racing;
 using Revkora.UI;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.InputSystem.UI;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
@@ -107,6 +110,77 @@ namespace Revkora.Tests.PlayMode
             GameObject.Find("Throttle").GetComponent<HoldButton>().Release();
             yield return new WaitForSecondsRealtime(0.1f);
             Assert.AreEqual(0, sim.EngineTorqueNm);
+        }
+
+        private static void Mouse(string button, bool down, float height = 0.9f)
+        {
+            var go = GameObject.Find(button);
+            var corners = new Vector3[4];
+            ((RectTransform)go.transform).GetWorldCorners(corners);
+            var e = new ExtendedPointerEventData(EventSystem.current)
+            {
+                pointerId = 1, pointerType = UIPointerType.MouseOrPen,
+                position = new Vector2((corners[0].x + corners[2].x) / 2, Mathf.Lerp(corners[0].y, corners[1].y, height))
+            };
+            if (down) ExecuteEvents.Execute(go, e, ExecuteEvents.pointerDownHandler);
+            else ExecuteEvents.Execute(go, e, ExecuteEvents.pointerUpHandler);
+        }
+
+        [UnityTest]
+        public IEnumerator OneMousePointerCanStageAndLaunchInTheTutorial()
+        {
+            GameSession.TutorialRequested = true;
+            yield return SceneManager.LoadSceneAsync(SceneNames.Strip);
+            yield return null;
+            var strip = Object.FindFirstObjectByType<StripController>();
+            Mouse("Brake", true);
+            Mouse("Brake", false);
+            yield return Until(() => strip.Guide.Step == TutorialStep.Revs, 2);
+            Mouse("Throttle", true, 0.28f * HoldButton.FullTravelHeight);
+            yield return Until(() => strip.Session.Phase == RacePhase.Running, 8);
+            Assert.AreEqual(0, strip.Session.Simulation.DistanceM);
+            Mouse("Throttle", false);
+            Mouse("Throttle", true);
+            yield return Until(() => strip.Session.Simulation.DistanceM > 3, 5);
+            Assert.IsFalse(GameObject.Find("Brake").GetComponent<HoldButton>().Latched);
+        }
+
+        [UnityTest]
+        public IEnumerator KeyboardStagesLaunchesAndShifts()
+        {
+            var settings = InputSystem.settings;
+            var background = settings.backgroundBehavior;
+            var routing = settings.editorInputBehaviorInPlayMode;
+            settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            try
+            {
+                yield return SceneManager.LoadSceneAsync(SceneNames.Strip);
+                yield return null;
+                var strip = Object.FindFirstObjectByType<StripController>();
+                var sim = strip.Session.Simulation;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Space, Key.S));
+                yield return new WaitForSecondsRealtime(1.5f);
+                Assert.AreEqual(2500, sim.EngineRpm, 250);
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Space, Key.S, Key.R));
+                yield return Until(() => strip.Session.Phase == RacePhase.Running, 5);
+                // Full throttle with the brake still held: the car waits and the screen says why.
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Space, Key.W));
+                yield return new WaitForSecondsRealtime(1.2f);
+                Assert.AreEqual(0, sim.DistanceM);
+                StringAssert.Contains(Revkora.Core.Strings.Get("release_brake"), GameObject.Find("Message").GetComponent<TMPro.TextMeshProUGUI>().text);
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+                yield return Until(() => sim.DistanceM > 3, 5);
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.E));
+                yield return Until(() => sim.Gear == 2, 3);
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(keyboard);
+                settings.backgroundBehavior = background;
+                settings.editorInputBehaviorInPlayMode = routing;
+            }
         }
 
         [UnityTest]

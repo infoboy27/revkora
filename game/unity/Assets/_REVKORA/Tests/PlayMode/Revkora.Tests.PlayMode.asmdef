@@ -13,7 +13,9 @@
     "Revkora.UI",
     "UnityEngine.TestRunner",
     "Revkora.Audio",
-    "UnityEngine.UI"
+    "UnityEngine.UI",
+    "Unity.InputSystem",
+    "Unity.TextMeshPro"
   ],
   "includePlatforms": [],
   "autoReferenced": false,

@@ -140,6 +140,13 @@ namespace Revkora.UI
         /// <summary>New value in [0, 1] and the device time of the change.</summary>
         public Action<float, double> Changed;
         public Image Level;
+        /// <summary>A mouse has one pointer, so a click leaves this pedal pressed until the next click or Unlatch.</summary>
+        public bool LatchesForMouse;
+        private const int LatchId = int.MinValue;
+
+        public bool Latched => _pointers.ContainsKey(LatchId);
+        public void Unlatch() { if (_pointers.Remove(LatchId)) Push(Time.realtimeSinceStartupAsDouble); }
+
         private readonly Dictionary<int, float> _pointers = new Dictionary<int, float>();
         private float _value;
         private bool _highlighted;
@@ -163,6 +170,12 @@ namespace Revkora.UI
         // Tracks each finger, so lifting one of two on the same pedal does not release it.
         public void OnPointerDown(PointerEventData e)
         {
+            if (LatchesForMouse && e is ExtendedPointerEventData { pointerType: UIPointerType.MouseOrPen })
+            {
+                if (!_pointers.Remove(LatchId)) _pointers[LatchId] = 1;
+                Push(EventTime(e, true));
+                return;
+            }
             _pointers[e.pointerId] = Travel(e);
             Push(EventTime(e, true));
         }
