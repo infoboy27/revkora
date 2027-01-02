@@ -19,4 +19,5 @@ All are proposals pending team approval unless explicitly noted. Record date, ow
 | 016 | Looks (paint, wheels, plate, flag) never change times; only wheel designs cost credits, once for all cars | Personal bond without pay-to-win; plates are local only, so online play will need moderation |
 | 017 | Offline knockout cups: eight drivers, one run per round, free entry, setup locked; trophies stay with the car | Pride in one car without stakes; the first title of each class and category pays five wins, repeats pay one. Closing the game during a run only repeats that round |
 | 018 | Inter 4.1 (SIL OFL 1.1) as interface font, flat opaque panels, orange fill only for the main action | One readable system on small phones; static font atlases keep only the characters in use |
+| 019 | Four graphics levels (Low, Medium, High, Ultra), automatic by default and chosen by the player if wanted | One build for weak and strong devices; levels change looks only, never times. Automatic moves one level between scenes from measured frame times |
 | 011 | Name REVKORA and RVK are working titles | No legal clearance claimed; confirm marks/domains before marketing |

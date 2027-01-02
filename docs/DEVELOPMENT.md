@@ -168,3 +168,17 @@ steps are ours, scaled to these cars. The official rulebook PDF could not be rea
 Text uses Inter Regular, SemiBold and Bold (`Art/Fonts`, licence beside them). `setup-project.ps1` makes the static SDF fonts when they are missing; to add characters, edit the list in `ProjectSetup.Inter`, delete the three `SDF.asset` files and run it again. A test checks that every text in both languages can be drawn.
 
 The trophy is made by `tools/blender/build_trophy.py` from the corners of the brand mark. Its first material is the metal of the category.
+
+## Graphics levels
+| Level | Image | Meant for |
+| --- | --- | --- |
+| Low | 75 % render size, no shadows, 1024 px car atlas | Entry-level phones (measured on a BLU B130DL) |
+| Medium | Full size, 2x MSAA, shadows | Mid-range phones (not tested yet) |
+| High | 4x MSAA, HDR glow, modelled shut lines, 2048 px car atlas, quarter-size floor reflection | Strong phones, modest PCs (phones not tested yet) |
+| Ultra | As High, with sharper reflection, 4096 px shadow map and detail kept further away | Recent flagship phones (not tested yet), PCs with a dedicated GPU |
+
+`DeviceTier` makes the first guess; `PerformanceProfile` steps down when a scene averages under 48 fps and up after a race with GPU time under 6 ms. Limits for devices we have not measured are estimates. `SceneQuality` switches glow and reflection.
+
+Compare looks on a PC: `smoke.ps1 -Quality 0|1|2|3`. Measure speed only on real devices: `smoke-android.ps1 -Quality N -SoakMinutes 1`.
+
+BLU B130DL, one minute per setting, 2027-01-02: Low 61 fps, High 26-31 fps, Ultra 25-26 fps. On Low the reported GPU time stays at 15-17 ms with 0.75, 0.6 and 0.5 render size, so it includes waiting for the display and does not prove a GPU limit. Short drops (one lap in about ten, down to 45-48 fps) also happen at 0.6; their cause is not known yet.
