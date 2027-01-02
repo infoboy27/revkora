@@ -20,7 +20,7 @@ generated on Windows, but compiling and signing them requires macOS with Xcode. 
 | `tools/windows/test.ps1 [-Mode EditMode\|PlayMode\|All]` | Unity tests; NUnit reports in `game/unity/Logs` |
 | `tools/windows/smoke.ps1` | Drive the Windows build through a full run and save screenshots |
 | `tools/windows/build.ps1 -Target Windows\|Android` | Development build into `game/unity/Builds` |
-| `tools/windows/build-kairo.ps1` | Regenerate the Kairo C1 graybox FBX |
+| `tools/windows/build-kairo.ps1` | Regenerate the Kairo C1 from the approved V1.0 design, with review renders |
 | `tools/windows/validate-asset.ps1 [-Path file] [-Kind hero\|rival\|prop]` | Validate FBX/OBJ/GLB |
 | `tools/windows/test-pipeline.ps1` | Check that the validator accepts good files and rejects broken ones |
 

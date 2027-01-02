@@ -8,7 +8,7 @@ namespace Revkora.Vehicles
     public sealed class VehicleVisual : MonoBehaviour
     {
         public const int LodCount = 3;
-        private static readonly float[] ScreenHeights = { 0.35f, 0.12f, 0.01f };
+        private static readonly float[] ScreenHeights = { 0.15f, 0.05f, 0.005f };
 
         [SerializeField] private float wheelRadius = 0.3f;
         private readonly List<Transform> _wheels = new List<Transform>();
