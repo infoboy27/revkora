@@ -6,6 +6,7 @@ using Revkora.Core;
 using Revkora.Tuning;
 using Revkora.UI;
 using Revkora.Vehicles;
+using TMPro;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.SceneManagement;
@@ -26,6 +27,11 @@ namespace Revkora.Editor
         private static readonly (string folder, string id, string paint, float wheelRadius, float length)[] Cars =
         {
             ("KairoC1", "kairo_c1", "#B4BDC5", 0.3f, 3.93f), ("KairoR6", "kairo_r6", "#7E1017", 0.335f, 4.73f), ("VektorAster", "vektor_aster", "#1C4670", 0.32f, 4.56f)
+        };
+        /// <summary>Plate heights front and rear, then the middle of the door flag: height and distance ahead of the car's origin.</summary>
+        private static readonly Dictionary<string, (float front, float rear, float flagY, float flagZ)> Dress = new Dictionary<string, (float, float, float, float)>
+        {
+            ["kairo_c1"] = (0.40f, 0.56f, 0.80f, 0.50f), ["kairo_r6"] = (0.52f, 0.688f, 0.77f, 0.20f), ["vektor_aster"] = (0.52f, 0.78f, 0.82f, 0.50f)
         };
         private const string SharedCarArt = Root + "Art/Vehicles/KairoC1/";
         private const float StripLength = 402.336f;
@@ -67,6 +73,8 @@ namespace Revkora.Editor
                 string path = Root + $"Prefabs/{car.folder}.prefab";
                 CreateVehicle(car.folder, car.id, overwrite || !Exists(path) ? BuildCarPrefab(car, path) : AssetDatabase.LoadAssetAtPath<GameObject>(path));
             }
+            CreateWheelCatalog();
+            ConfigureFlags();
             var showroom = LoadOrCreate(Root + "ScriptableObjects/Resources/VehicleCatalog.asset", () => ScriptableObject.CreateInstance<VehicleCatalog>());
             showroom.vehicles = Cars.Select(c => AssetDatabase.LoadAssetAtPath<VehicleDefinition>(Root + $"ScriptableObjects/{c.folder}.asset")).ToArray();
             EditorUtility.SetDirty(showroom);
@@ -259,12 +267,154 @@ namespace Revkora.Editor
                 mesh.transform.SetParent(slot, true);
             }
             AddGroundShadow(root.transform, car.length);
+            AddPlatesAndFlags(root, car.id, car.wheelRadius, art);
             root.GetComponent<VehicleVisual>().WheelRadius = car.wheelRadius;
             root.GetComponent<VehicleVisual>().RebuildLods();
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
             Object.DestroyImmediate(root);
             Object.DestroyImmediate(source);
             return prefab;
+        }
+
+        /// <summary>Meshes from build_car.py --wheels, grouped by design, side and level of detail.</summary>
+        private static void CreateWheelCatalog()
+        {
+            const string model = Root + "Art/Vehicles/Wheels/rvk_wheels.fbx";
+            var importer = (ModelImporter)AssetImporter.GetAtPath(model);
+            importer.importAnimation = importer.importCameras = importer.importLights = false;
+            importer.animationType = ModelImporterAnimationType.None;
+            importer.materialImportMode = ModelImporterMaterialImportMode.None;
+            importer.SaveAndReimport();
+            var meshes = AssetDatabase.LoadAllAssetsAtPath(model).OfType<Mesh>().ToDictionary(m => m.name);
+            Mesh[] Side(string id, string side) => Enumerable.Range(0, VehicleVisual.LodCount).Select(i => meshes[$"rvk_wheel_{id}_{side}_lod{i}"]).ToArray();
+            var catalog = LoadOrCreate(Root + "ScriptableObjects/Resources/WheelCatalog.asset", () => ScriptableObject.CreateInstance<WheelCatalog>());
+            catalog.styles = new[] { ("five", 400), ("ten", 400), ("trident", 600), ("turbine", 700), ("twin7", 900) }
+                .Select(w => new WheelStyle { id = w.Item1, priceCredits = w.Item2, left = Side(w.Item1, "L"), right = Side(w.Item1, "R") }).ToArray();
+            EditorUtility.SetDirty(catalog);
+        }
+
+        /// <summary>Flags are drawn by tools/art/build_flags.py. They stay readable because plates copy their pixels.</summary>
+        private static void ConfigureFlags()
+        {
+            foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { Root + "Art/Flags" }))
+            {
+                var importer = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GUIDToAssetPath(guid));
+                importer.isReadable = importer.mipmapEnabled = importer.sRGBTexture = true;
+                importer.npotScale = TextureImporterNPOTScale.None;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.anisoLevel = 4;
+                importer.alphaSource = TextureImporterAlphaSource.None;
+                importer.textureCompression = TextureImporterCompression.Uncompressed;
+                importer.SaveAndReimport();
+            }
+        }
+
+        private static void AddPlatesAndFlags(GameObject root, string id, float wheelRadius, string art)
+        {
+            var dress = Dress[id];
+            var plate = LoadOrCreate(SharedCarArt + "rvk_plate.mat", () => new Material(Shader.Find("Universal Render Pipeline/Lit")));
+            plate.SetFloat("_Smoothness", 0.35f);
+            var flag = LoadOrCreate(SharedCarArt + "rvk_flag.mat", () => new Material(Shader.Find("Universal Render Pipeline/Lit")));
+            flag.SetFloat("_Smoothness", 0.6f);
+            EditorUtility.SetDirty(plate);
+            EditorUtility.SetDirty(flag);
+
+            var body = root.GetComponentsInChildren<MeshFilter>().Where(f => f.name.EndsWith("_lod0") || f.name.EndsWith("_lod1"))
+                .Where(f => { var s = f.GetComponentInParent<PartSlot>(); return s != null && !s.slotId.StartsWith("wheel_") && !s.slotId.StartsWith("brake_"); }).ToArray();
+            var points = body.SelectMany(f => f.sharedMesh.vertices.Select(f.transform.TransformPoint)).ToArray();
+            var plates = new List<Object>();
+            var texts = new List<Object>();
+            var size = new Vector2(0.42f, 0.138f);
+            foreach (int end in new[] { 1, -1 })
+            {
+                float height = end > 0 ? dress.front : dress.rear;
+                float reach = points.Where(p => Mathf.Abs(p.x) < size.x / 2 + 0.03f && Mathf.Abs(p.y - height) < size.y / 2 + 0.02f).Max(p => p.z * end);
+                var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                quad.name = end > 0 ? "plate_front" : "plate_rear";
+                Object.DestroyImmediate(quad.GetComponent<Collider>());
+                quad.transform.SetParent(root.transform, false);
+                quad.transform.localPosition = new Vector3(0, height, (reach + 0.008f) * end);
+                quad.transform.localRotation = Quaternion.Euler(0, end > 0 ? 180 : 0, 0);
+                quad.transform.localScale = new Vector3(size.x, size.y, 1);
+                Backdrop(quad.GetComponent<MeshRenderer>(), plate);
+                quad.GetComponent<MeshRenderer>().reflectionProbeUsage = ReflectionProbeUsage.BlendProbes;
+                plates.Add(quad.GetComponent<Renderer>());
+                var text = new GameObject("plate_text").AddComponent<TextMeshPro>();
+                text.transform.SetParent(root.transform, false);
+                text.transform.localPosition = quad.transform.localPosition + new Vector3(0, 0, 0.003f * end);
+                text.transform.localRotation = quad.transform.localRotation;
+                text.rectTransform.sizeDelta = size;
+                text.enableAutoSizing = true;
+                text.fontSizeMin = 0.1f;
+                text.fontSizeMax = 1.6f;
+                text.fontStyle = FontStyles.Bold;
+                text.alignment = TextAlignmentOptions.Center;
+                text.textWrappingMode = TextWrappingModes.NoWrap;
+                text.color = Brand.Carbon;
+                text.text = "REVKORA";
+                texts.Add(text);
+            }
+
+            var flags = new List<Object>();
+            var skins = body.Where(f => f.name.EndsWith("_lod0")).Select(f => { var c = f.gameObject.AddComponent<MeshCollider>(); c.sharedMesh = f.sharedMesh; return c; }).ToArray();
+            UnityEngine.Physics.SyncTransforms();
+            foreach (int side in new[] { -1, 1 })
+            {
+                var decal = new GameObject(side < 0 ? "flag_left" : "flag_right", typeof(MeshFilter), typeof(MeshRenderer));
+                decal.transform.SetParent(root.transform, false);
+                string path = art + $"rvk_vehicle_{id}_{decal.name}.asset";
+                var mesh = LoadOrCreate(path, () => new Mesh());
+                Drape(mesh, skins, side, new Vector3(0, dress.flagY, dress.flagZ), new Vector2(0.27f, 0.18f));
+                EditorUtility.SetDirty(mesh);
+                decal.GetComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = decal.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = flag;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                flags.Add(renderer);
+            }
+            foreach (var c in skins) Object.DestroyImmediate(c);
+
+            var so = new SerializedObject(root.AddComponent<VehicleStyle>());
+            foreach (var (field, values) in new[] { ("plates", plates), ("flags", flags), ("plateTexts", texts) })
+            {
+                var array = so.FindProperty(field);
+                array.arraySize = values.Count;
+                for (int i = 0; i < values.Count; i++) array.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
+            }
+            so.FindProperty("wheelRadius").floatValue = wheelRadius;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Lays a small grid on the side of the body so a sticker follows its curves.</summary>
+        private static void Drape(Mesh mesh, MeshCollider[] skins, int side, Vector3 centre, Vector2 size)
+        {
+            const int nx = 10, ny = 7;
+            var v = new List<Vector3>();
+            var n = new List<Vector3>();
+            var uv = new List<Vector2>();
+            var tris = new List<int>();
+            for (int j = 0; j <= ny; j++)
+                for (int i = 0; i <= nx; i++)
+                {
+                    float u = (float)i / nx, w = (float)j / ny;
+                    // Seen from outside, left to right runs forwards on the right-hand side and backwards on the other.
+                    var from = new Vector3(side * 2, centre.y + (w - 0.5f) * size.y, centre.z + (u - 0.5f) * size.x * side);
+                    var ray = new Ray(from, Vector3.left * side);
+                    var hits = skins.Select(c => (ok: c.Raycast(ray, out var h, 2), h)).Where(x => x.ok).OrderBy(x => x.h.distance).ToArray();
+                    if (hits.Length == 0) throw new BuildFailedException($"No body behind the door flag at {from}");
+                    v.Add(hits[0].h.point + hits[0].h.normal * 0.006f);
+                    n.Add(hits[0].h.normal);
+                    uv.Add(new Vector2(u, w));
+                    if (i == nx || j == ny) continue;
+                    int a = j * (nx + 1) + i, b = a + nx + 1;
+                    tris.AddRange(new[] { a, b, b + 1, a, b + 1, a + 1 });
+                }
+            mesh.Clear();
+            mesh.SetVertices(v);
+            mesh.SetNormals(n);
+            mesh.SetUVs(0, uv);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
         }
 
         /// <summary>Textures multiply the material colour, so paint colours keep working. Phones get at most 1024 px.</summary>
@@ -540,7 +690,7 @@ namespace Revkora.Editor
             var turntable = new GameObject("Turntable").transform;
             turntable.rotation = Quaternion.Euler(0, 35, 0);
             Wire(new GameObject("Garage").AddComponent<GarageController>(),
-                ("turntable", turntable), ("dyno", BuildDynoBay()), ("logo", Logo));
+                ("turntable", turntable), ("dyno", BuildDynoBay()), ("banner", BuildBanner()), ("logo", Logo));
             EditorSceneManager.SaveScene(scene, ScenePath(SceneNames.Garage));
         }
 
@@ -554,6 +704,24 @@ namespace Revkora.Editor
                 Backdrop(renderer, Baked(folder + renderer.name + ".png"));
 
             LogoQuad(new Vector3(-2.75f, 3.2f, -4.87f), 180, 3.2f);
+        }
+
+        /// <summary>The player's flag on the back wall; the garage sets its texture and hides it without a flag.</summary>
+        private static Renderer BuildBanner()
+        {
+            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = "Flag Banner";
+            Object.DestroyImmediate(quad.GetComponent<Collider>());
+            quad.transform.position = new Vector3(0.1f, 3.2f, -4.86f);
+            quad.transform.rotation = Quaternion.Euler(0, 180, 0);
+            quad.transform.localScale = new Vector3(1.32f, 0.88f, 1);
+            Backdrop(quad.GetComponent<MeshRenderer>(), LoadOrCreate(Root + "Art/Garage/M_Banner.mat", () =>
+            {
+                var m = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+                m.SetColor("_BaseColor", new Color(0.8f, 0.8f, 0.8f));
+                return m;
+            }));
+            return quad.GetComponent<Renderer>();
         }
 
         /// <summary>Parts that only appear during a dyno run: straps and a second roller set for all-wheel drive.</summary>
@@ -703,11 +871,11 @@ namespace Revkora.Editor
         {
             var root = new GameObject("Start Tree").transform;
             root.SetParent(strip, false);
-            root.localPosition = new Vector3(0, 0, 7.5f);
+            root.localPosition = new Vector3(0, 0, 8.5f);
             Box(root, "Base", new Vector3(0, 0.08f, 0), new Vector3(0.7f, 0.16f, 0.5f), body);
             Box(root, "Post", new Vector3(0, 0.55f, 0), new Vector3(0.14f, 0.9f, 0.14f), body);
             Box(root, "Head", new Vector3(0, 1.72f, 0), new Vector3(0.66f, 1.56f, 0.16f), body);
-            root.localScale = Vector3.one * 1.3f;
+            root.localScale = Vector3.one * 1.65f;
             var lamp = AssetDatabase.LoadAssetAtPath<Texture2D>(Root + "Art/UI/Resources/UI/lamp.png");
             var glow = LoadOrCreate(StripArt + "T_Glow.asset", () =>
             {
@@ -750,7 +918,7 @@ namespace Revkora.Editor
                 for (int i = 0; i < StartTree.LampsPerLane; i++)
                 {
                     var at = new Vector3(lane == 0 ? -0.17f : 0.17f, 2.32f - i * 0.3f, -0.09f);
-                    lamps.Add(Quad(root, $"Lamp {lane} {i}", at, 0.27f, off));
+                    lamps.Add(Quad(root, $"Lamp {lane} {i}", at, 0.3f, off));
                     var shine = Quad(root, $"Glow {lane} {i}", at + Vector3.back * 0.02f, 1.1f, halo[Mathf.Max(0, i - 2)]).gameObject;
                     shine.SetActive(false);
                     glows.Add(shine);
@@ -766,6 +934,83 @@ namespace Revkora.Editor
             }
             so.ApplyModifiedPropertiesWithoutUndo();
             return tree;
+        }
+
+        private static Renderer Board(Transform parent, string name, Vector3 centre, Quaternion rotation, Vector2 size, Material material)
+        {
+            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = name;
+            Object.DestroyImmediate(quad.GetComponent<Collider>());
+            quad.transform.SetParent(parent, false);
+            quad.transform.localPosition = centre;
+            quad.transform.localRotation = rotation;
+            quad.transform.localScale = new Vector3(size.x, size.y, 1);
+            Backdrop(quad.GetComponent<MeshRenderer>(), material);
+            quad.isStatic = true;
+            return quad.GetComponent<Renderer>();
+        }
+
+        private static void Lettering(Transform parent, string text, Vector3 centre, Vector2 size, Color color)
+        {
+            var label = new GameObject("Text " + text).AddComponent<TextMeshPro>();
+            label.transform.SetParent(parent, false);
+            label.transform.localPosition = centre;
+            label.rectTransform.sizeDelta = size;
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 1;
+            label.fontSizeMax = 60;
+            label.fontStyle = FontStyles.Bold;
+            label.alignment = TextAlignmentOptions.Center;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.color = color;
+            label.text = text;
+        }
+
+        /// <summary>Checkered line and gantry bands with lamps, so the finish reads from far away.</summary>
+        private static void BuildFinish(Transform strip, Material gantry)
+        {
+            var checker = LoadOrCreate(StripArt + "T_Checker.asset", () =>
+            {
+                var t = new Texture2D(2, 2, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Repeat };
+                t.SetPixels(new[] { Color.white, new Color(0.02f, 0.02f, 0.025f), new Color(0.02f, 0.02f, 0.025f), Color.white });
+                t.Apply();
+                return t;
+            });
+            Material Checks(string name, float columns, float rows, float light) => LoadOrCreate(StripArt + name + ".mat", () =>
+            {
+                var m = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+                m.SetTexture("_BaseMap", checker);
+                m.SetTextureScale("_BaseMap", new Vector2(columns / 2, rows / 2));
+                m.SetColor("_BaseColor", new Color(light, light, light));
+                return m;
+            });
+            Board(strip, "Finish Line", new Vector3(0, 0.014f, StripLength), Quaternion.Euler(90, 0, 0), new Vector2(10, 1.5f), Checks("M_CheckerLine", 20, 3, 0.62f));
+            var band = Checks("M_CheckerBand", 32, 2, 0.9f);
+            foreach (float y in new[] { 5.1f, 8.1f })
+            {
+                Box(strip, "Finish Band", new Vector3(0, y, StripLength), new Vector3(12.8f, 0.8f, 0.3f), gantry);
+                Board(strip, "Finish Checks", new Vector3(0, y, StripLength - 0.16f), Quaternion.identity, new Vector2(12.8f, 0.8f), band);
+            }
+            var glow = AssetDatabase.LoadAssetAtPath<Material>(StripArt + "M_GlowAmber.mat");
+            foreach (int side in new[] { -1, 1 })
+                foreach (float y in new[] { 1.4f, 2.8f, 4.2f })
+                    Board(strip, "Finish Lamp", new Vector3(side * 6.2f, y, StripLength - 0.25f), Quaternion.identity, Vector2.one * 1.1f, glow);
+        }
+
+        /// <summary>Metres left behind, on both sides; an orange foot marks half distance.</summary>
+        private static void BuildDistanceSigns(Transform strip, Material body, Material accent)
+        {
+            foreach (var (metres, text) in new[] { (100f, "100"), (StripLength / 2, "1/2"), (300f, "300") })
+                foreach (int side in new[] { -1, 1 })
+                {
+                    var sign = new GameObject($"Sign {text}").transform;
+                    sign.SetParent(strip, false);
+                    sign.localPosition = new Vector3(side * 6.3f, 0, metres);
+                    Box(sign, "Post", new Vector3(0, 1.1f, 0.06f), new Vector3(0.14f, 2.2f, 0.1f), body);
+                    Box(sign, "Panel", new Vector3(0, 2.75f, 0), new Vector3(1.9f, 1.15f, 0.1f), body);
+                    Box(sign, "Stripe", new Vector3(0, 2.1f, 0), new Vector3(1.9f, 0.16f, 0.12f), accent);
+                    Lettering(sign, text, new Vector3(0, 2.8f, -0.07f), new Vector2(1.7f, 0.95f), text == "1/2" ? Brand.Orange : Brand.Ice);
+                }
         }
 
         private static void BuildStripScene()
@@ -789,17 +1034,19 @@ namespace Revkora.Editor
             var strip = new GameObject("Strip").transform;
             BuildStripScenery(strip);
             Box(strip, "Start Line", new Vector3(0, 0.006f, 0), new Vector3(10, 0.012f, 0.3f), paint);
-            Box(strip, "Finish Line", new Vector3(0, 0.006f, StripLength), new Vector3(10, 0.012f, 0.6f), accent);
+            BuildDistanceSigns(strip, gantry, accent);
             foreach (int side in new[] { -1, 1 })
                 Box(strip, "Finish Post", new Vector3(side * 6.2f, 3.2f, StripLength), new Vector3(0.35f, 6.4f, 0.35f), barrier);
             Box(strip, "Finish Beam", new Vector3(0, 6.6f, StripLength), new Vector3(12.8f, 1.7f, 0.4f), gantry);
             Box(strip, "Finish Trim", new Vector3(0, 5.7f, StripLength), new Vector3(12.8f, 0.12f, 0.45f), accent);
             LogoQuad(new Vector3(0, 6.6f, StripLength - 0.25f), 0, 6);
 
+            var tree = BuildStartTree(strip, gantry);
+            BuildFinish(strip, gantry);
             var car = new GameObject("Car Anchor").transform;
             car.position = new Vector3(2.4f, 0, 0);
             Wire(new GameObject("Strip Controller").AddComponent<StripController>(),
-                ("tree", BuildStartTree(strip, gantry)), ("carAnchor", car), ("raceCamera", camera));
+                ("tree", tree), ("carAnchor", car), ("raceCamera", camera));
             EditorSceneManager.SaveScene(scene, ScenePath(SceneNames.Strip));
         }
     }

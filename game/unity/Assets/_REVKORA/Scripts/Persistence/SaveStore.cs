@@ -19,6 +19,11 @@ namespace Revkora.Persistence
         public double setupBestSeconds;
         /// <summary>Seconds the driver adds to the predicted time in bracket racing.</summary>
         public float dialOffset;
+        public int wins;
+
+        // Looks. Empty values keep what the car left the factory with.
+        public string paint = "", wheels = "", rimColor = "", plate = "";
+        public int finish;
     }
 
     [Serializable]
@@ -30,6 +35,9 @@ namespace Revkora.Persistence
         public List<string> ownedParts = new List<string>();
         public List<CarSave> cars = new List<CarSave>();
         public List<string> ownedCars = new List<string>();
+        public List<string> ownedWheels = new List<string>();
+        /// <summary>Driver's flag, shown on every owned car.</summary>
+        public string flag = "";
         public string selectedCar = "";
         public int raceClass;
         public bool automaticShift;

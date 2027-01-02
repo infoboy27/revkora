@@ -107,6 +107,32 @@ namespace Revkora.UI
                 primary ? Brand.Carbon : Brand.Ice, TextAlignmentOptions.Center, primary ? FontStyles.Bold : FontStyles.Normal);
         }
 
+        /// <summary>One-line text field; on phones it opens the system keyboard.</summary>
+        public static TMP_InputField Input(Transform parent, string name, Rect r, int limit)
+        {
+            var box = Skin(Panel(parent, name, r, Brand.Ice), "button");
+            box.raycastTarget = true;
+            // The field reads its references when enabled, so it is switched on last.
+            box.gameObject.SetActive(false);
+            var field = box.gameObject.AddComponent<TMP_InputField>();
+            var view = Child(box.transform, "View", new Rect(0.04f, 0.08f, 0.92f, 0.84f));
+            view.gameObject.AddComponent<RectMask2D>();
+            field.textViewport = view;
+            field.textComponent = Text(view, "Text", new Rect(0, 0, 1, 1), 64, Brand.Carbon, TextAlignmentOptions.Center, FontStyles.Bold);
+            var ghost = Brand.Carbon;
+            ghost.a = 0.35f;
+            var placeholder = Text(view, "Placeholder", new Rect(0, 0, 1, 1), 64, ghost, TextAlignmentOptions.Center, FontStyles.Bold);
+            placeholder.text = "REVKORA";
+            field.placeholder = placeholder;
+            field.characterLimit = limit;
+            field.lineType = TMP_InputField.LineType.SingleLine;
+            field.customCaretColor = true;
+            field.caretColor = Brand.Orange;
+            field.caretWidth = 4;
+            box.gameObject.SetActive(true);
+            return field;
+        }
+
         /// <summary>A chosen option is filled, so it reads at a glance and not only by text colour.</summary>
         public static void Select(TextMeshProUGUI label, bool on)
         {

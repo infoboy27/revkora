@@ -67,7 +67,7 @@ namespace Revkora.Tests.EditMode
                 var lods = v.prefab.GetComponent<LODGroup>().GetLODs();
                 int[] limits = { 50000, 25000, 10000 };
                 for (int i = 0; i < 3; i++)
-                    Assert.Less(lods[i].renderers.Sum(r => r.GetComponent<MeshFilter>().sharedMesh.triangles.Length / 3), limits[i], v.id + " LOD" + i);
+                    Assert.Less(lods[i].renderers.Where(r => r.name != "plate_text").Sum(r => r.GetComponent<MeshFilter>().sharedMesh.triangles.Length / 3), limits[i], v.id + " LOD" + i);
                 foreach (var m in v.prefab.GetComponentsInChildren<MeshRenderer>(true).SelectMany(r => r.sharedMaterials)) Assert.NotNull(m, v.id);
             }
         }

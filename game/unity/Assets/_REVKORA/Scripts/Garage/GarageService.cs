@@ -137,6 +137,32 @@ namespace Revkora.Garage
             foreach (var p in _catalog) if (p.slot == slot) Car.equippedParts.Remove(p.id);
         }
 
+        /// <summary>Changes paint, wheels or plate of an owned car. Looks never affect times.</summary>
+        public void EditStyle(Action<CarSave> change)
+        {
+            if (!OwnsSelected) return;
+            change(Car);
+            Save();
+        }
+
+        public void SetFlag(string id)
+        {
+            Data.flag = id;
+            Save();
+        }
+
+        /// <summary>Wheel designs are bought once and fit every car. The empty id is the factory wheel.</summary>
+        public bool OwnsWheels(string id) => string.IsNullOrEmpty(id) || Data.ownedWheels.Contains(id);
+
+        public bool TryBuyWheels(string id, long price)
+        {
+            if (price < 0) throw new ArgumentOutOfRangeException(nameof(price));
+            if (OwnsWheels(id) || !_ledger.TryApply("wheels:" + id, -price, "wheel purchase")) return false;
+            Data.ownedWheels.Add(id);
+            Save();
+            return true;
+        }
+
         public void SetFinalDrive(double scale)
         {
             Car.finalDriveScale = (float)TuningSetup.ClampFinalDrive(scale);
@@ -147,6 +173,7 @@ namespace Revkora.Garage
         public bool RecordRun(string runId, double elapsedSeconds, bool won = false, long winReward = WinReward)
         {
             if (!OwnsSelected || !(elapsedSeconds > 0) || !_ledger.TryApply("run:" + runId, won ? winReward : ValidRunReward, won ? "win" : "valid run")) return false;
+            if (won) Car.wins++;
             string setup = SetupKey();
             if (Car.setupKey != setup || Car.setupBestSeconds <= 0 || elapsedSeconds < Car.setupBestSeconds)
             {

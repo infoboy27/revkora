@@ -16,4 +16,5 @@ All are proposals pending team approval unless explicitly noted. Record date, ow
 | 013 | uGUI + TextMeshPro screens built from code for the prototype | No hand-edited UI scenes while RVK-019 is open; replace after wireframe approval |
 | 014 | Rivals matched by quarter-mile time category and class rules adapted from real drag racing | Fair races without hidden advantages; category limits are provisional balance |
 | 015 | Parts, setup and records belong to each car; cars not owned can be test driven without rewards | Old saves migrate to the Kairo C1 |
+| 016 | Looks (paint, wheels, plate, flag) never change times; only wheel designs cost credits, once for all cars | Personal bond without pay-to-win; plates are local only, so online play will need moderation |
 | 011 | Name REVKORA and RVK are working titles | No legal clearance claimed; confirm marks/domains before marketing |

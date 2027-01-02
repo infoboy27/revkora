@@ -11,14 +11,15 @@ namespace Revkora.UI
 {
     public sealed class GarageController : MonoBehaviour
     {
-        private const float FinalDriveStep = 0.05f, DialStep = 0.05f, MaxDialOffset = 0.5f, UpgradeViewYaw = 6f;
+        private const float FinalDriveStep = 0.05f, DialStep = 0.05f, MaxDialOffset = 0.5f, UpgradeViewYaw = 6f, WheelsFacing = 80f, PlateFacing = 142f;
         private static readonly RaceClass[] Classes = (RaceClass[])System.Enum.GetValues(typeof(RaceClass));
 
         [SerializeField] private Transform turntable;
         [SerializeField] private Sprite logo;
         [SerializeField] private DynoBay dyno;
+        [SerializeField] private Renderer banner;
 
-        private TextMeshProUGUI _car, _credits, _best, _specs, _drive, _upgrades, _shift, _language, _volume, _race, _tutorial, _buy, _class, _rules, _category;
+        private TextMeshProUGUI _car, _credits, _best, _specs, _drive, _upgrades, _shift, _language, _volume, _race, _tutorial, _buy, _class, _rules, _category, _openStyle;
         private GameObject _menu, _cars, _dialDown, _dialUp;
         private VehicleVisual _visual;
         private Transform _camera;
@@ -27,6 +28,7 @@ namespace Revkora.UI
         private static readonly Vector3 DynoTarget = new Vector3(-2.1f, 0.75f, 0.6f);
 
         public UpgradePanel Upgrades { get; private set; }
+        public StylePanel Style { get; private set; }
         private static VehicleDefinition Vehicle => GameSession.Vehicle;
 
         private void Start()
@@ -62,7 +64,10 @@ namespace Revkora.UI
             UiFactory.Button(panel, "DriveDown", new Rect(0.05f, 0.525f, 0.14f, 0.085f), () => StepDrive(-1)).text = "-";
             _drive = UiFactory.Text(panel, "FinalDrive", new Rect(0.2f, 0.525f, 0.6f, 0.085f), 27, Brand.Ice, TextAlignmentOptions.Center);
             UiFactory.Button(panel, "DriveUp", new Rect(0.81f, 0.525f, 0.14f, 0.085f), () => StepDrive(1)).text = "+";
-            _upgrades = UiFactory.Button(panel, "OpenUpgrades", new Rect(0.05f, 0.415f, 0.9f, 0.09f), () => ShowUpgrades(true));
+            _upgrades = UiFactory.Button(panel, "OpenUpgrades", new Rect(0.05f, 0.415f, 0.44f, 0.09f), () => ShowUpgrades(true));
+            _openStyle = UiFactory.Button(panel, "OpenStyle", new Rect(0.51f, 0.415f, 0.44f, 0.09f), () => ShowStyle(true));
+            _openStyle.color = Brand.Orange;
+            _openStyle.fontStyle = FontStyles.Bold;
             _upgrades.color = Brand.Orange;
             _upgrades.fontStyle = FontStyles.Bold;
             _shift = UiFactory.Button(panel, "Shift", new Rect(0.05f, 0.31f, 0.9f, 0.085f), ToggleShift);
@@ -72,6 +77,7 @@ namespace Revkora.UI
                 () => OpenStrip(!GameSession.Garage.Data.tutorialDone && GameSession.Garage.Data.cars.TrueForAll(c => c.bestElapsedSeconds <= 0)), true);
             _tutorial = UiFactory.Button(panel, "Tutorial", new Rect(0.65f, 0.03f, 0.3f, 0.155f), () => OpenStrip(true));
             Upgrades = UpgradePanel.Create(ui, dyno, Refresh, () => ShowUpgrades(false));
+            Style = StylePanel.Create(ui, Refresh, () => ShowStyle(false));
             ShowCar();
         }
 
@@ -84,9 +90,25 @@ namespace Revkora.UI
             else Refresh();
         }
 
+        public void ShowStyle(bool open)
+        {
+            _menu.SetActive(!open);
+            _cars.SetActive(!open);
+            Style.gameObject.SetActive(open);
+            // Opening or closing also drops a wheel design that was only being looked at.
+            Style.Open(Style.Page);
+            if (!open) Refresh();
+        }
+
         private void Update()
         {
-            turntable.Rotate(0, 12f * Time.deltaTime, 0);
+            if (Style.gameObject.activeSelf && Style.Page != StylePanel.Tab.Paint)
+            {
+                // Hold the side for wheels, and the rear corner for plate and flag.
+                float facing = Style.Page == StylePanel.Tab.Wheels ? WheelsFacing : PlateFacing;
+                turntable.rotation = Quaternion.RotateTowards(turntable.rotation, Quaternion.Euler(0, facing, 0), 140 * Time.deltaTime);
+            }
+            else turntable.Rotate(0, 12f * Time.deltaTime, 0);
             bool mounted = Upgrades.OnDyno;
             if (mounted != _wasMounted)
             {
@@ -100,7 +122,7 @@ namespace Revkora.UI
         /// <summary>The upgrade panel covers the right side, so the view turns until the car sits on the left.</summary>
         private Quaternion View(bool mounted) => mounted
             ? Quaternion.LookRotation(dyno.transform.position + DynoTarget - _camera.position)
-            : Quaternion.Euler(0, Upgrades.gameObject.activeSelf ? UpgradeViewYaw : 0, 0) * _menuView;
+            : Quaternion.Euler(0, Upgrades.gameObject.activeSelf || Style.gameObject.activeSelf ? UpgradeViewYaw : 0, 0) * _menuView;
 
         /// <summary>A player with no recorded run starts with the tutorial.</summary>
         private static void OpenStrip(bool tutorial)
@@ -114,6 +136,7 @@ namespace Revkora.UI
             if (_visual != null) Destroy(_visual.gameObject);
             _visual = Instantiate(Vehicle.prefab, turntable, false).GetComponent<VehicleVisual>();
             Upgrades.SetCar(Vehicle, _visual);
+            Style.SetCar(_visual.GetComponent<VehicleStyle>());
             Refresh();
         }
 
@@ -128,6 +151,7 @@ namespace Revkora.UI
         private void BuyCar()
         {
             GameSession.Garage.TryBuyCar(Vehicle.id, Vehicle.priceCredits);
+            Style.SetCar(_visual.GetComponent<VehicleStyle>());
             Refresh();
         }
 
@@ -181,7 +205,10 @@ namespace Revkora.UI
             bool owned = g.OwnsSelected;
             _car.text = Vehicle.displayName;
             _credits.text = Strings.Get("credits", g.Credits);
-            _best.text = Strings.Get("best", Strings.Time(g.Car.bestElapsedSeconds));
+            _best.text = Strings.Get("best", Strings.Time(g.Car.bestElapsedSeconds), g.Car.wins);
+            var flag = StyleOptions.Flag(g.Data.flag);
+            banner.gameObject.SetActive(flag != null);
+            if (flag != null) banner.material.SetTexture("_BaseMap", flag);
             _best.gameObject.SetActive(owned);
             var spec = GameSession.TunedSpec(Vehicle);
             _specs.text = Strings.Get("specs", spec.Torque.Peaks(spec.IdleRpm, spec.RedlineRpm).hp, spec.MassKg, spec.GearRatios.Length, Strings.Get("drive_" + Vehicle.layout));
@@ -208,6 +235,8 @@ namespace Revkora.UI
             _drive.text = Strings.Get("final_drive", Vehicle.finalDrive * TuningSetup.ClampFinalDrive(g.Car.finalDriveScale));
             _upgrades.text = Strings.Get(owned ? "open_upgrades" : "buy_first");
             _upgrades.GetComponentInParent<Button>(true).interactable = owned;
+            _openStyle.text = Strings.Get("style");
+            _openStyle.GetComponentInParent<Button>(true).interactable = owned;
             _shift.text = Strings.Get(g.Data.automaticShift ? "auto" : "manual");
             _language.text = Strings.Get("language");
             _volume.text = Strings.Get("volume", Mathf.RoundToInt(g.Data.volume * 100));

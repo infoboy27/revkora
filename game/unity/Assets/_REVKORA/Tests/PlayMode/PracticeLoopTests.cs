@@ -99,6 +99,52 @@ namespace Revkora.Tests.PlayMode
             StringAssert.Contains("1008 kg", GameObject.Find("Specs").GetComponent<TMPro.TextMeshProUGUI>().text);
         }
 
+        [UnityTest]
+        public IEnumerator PaintWheelsPlateAndFlagShowOnTheCarAndFollowItToTheStrip()
+        {
+            yield return SceneManager.LoadSceneAsync(SceneNames.Garage);
+            yield return null;
+            void Click(string name) => GameObject.Find(name).GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            var style = Object.FindFirstObjectByType<Revkora.Vehicles.VehicleStyle>();
+            Mesh Tire() => style.transform.Find("wheel_FL").GetComponentInChildren<MeshFilter>().sharedMesh;
+            var factory = Tire();
+            var stock = style.PaintColor;
+            Assert.IsFalse(style.FlagShown);
+            Click("OpenStyle");
+            Click("Paint9");
+            Assert.AreNotEqual(stock, style.PaintColor);
+
+            Click("TabWheels");
+            Click("Wheel1");
+            Assert.AreNotEqual(factory, Tire(), "trying a design on shows it");
+            Assert.AreEqual(5000, GameSession.Garage.Credits);
+            Click("TabPaint");
+            Assert.AreEqual(factory, Tire(), "a design that was not bought goes back");
+            Click("TabWheels");
+            Click("Wheel1");
+            Click("BuyWheels");
+            Assert.AreEqual(4600, GameSession.Garage.Credits);
+
+            Click("TabPlate");
+            GameObject.Find("PlateInput").GetComponent<TMPro.TMP_InputField>().onEndEdit.Invoke("jfm-27");
+            Click("FlagNext");
+            Assert.AreEqual("JFM-27", style.PlateText);
+            Assert.IsTrue(style.FlagShown);
+            Assert.NotNull(GameObject.Find("Flag Banner"));
+            var paint = style.PaintColor;
+            Click("CloseStyle");
+            Assert.NotNull(GameObject.Find("Race"));
+
+            yield return SceneManager.LoadSceneAsync(SceneNames.Strip);
+            yield return null;
+            style = GameObject.Find("Car Anchor").GetComponentInChildren<Revkora.Vehicles.VehicleStyle>();
+            Assert.AreEqual(("JFM-27", paint), (style.PlateText, style.PaintColor));
+            Assert.AreNotEqual(factory, Tire());
+            var rival = GameObject.Find("Rival Anchor").GetComponentInChildren<Revkora.Vehicles.VehicleStyle>();
+            Assert.IsTrue(rival.FlagShown);
+            Assert.AreNotEqual(style.PlateText, rival.PlateText);
+        }
+
         private static void Touch(string button, int finger, bool down, float height = 0.9f)
         {
             var go = GameObject.Find(button);

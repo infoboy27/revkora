@@ -3,7 +3,8 @@
   "rootNamespace": "Revkora.Vehicles",
   "references": [
     "Revkora.Physics",
-    "Revkora.Tuning"
+    "Revkora.Tuning",
+    "Unity.TextMeshPro"
   ],
   "noEngineReferences": false,
   "autoReferenced": false

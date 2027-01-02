@@ -21,6 +21,7 @@ generated on Windows, but compiling and signing them requires macOS with Xcode. 
 | `tools/windows/smoke.ps1` | Drive the Windows build through a full run and save screenshots |
 | `tools/windows/build.ps1 -Target Windows\|Android` | Development build into `game/unity/Builds` |
 | `tools/windows/build-cars.ps1 [-Car kairo_c1\|kairo_r6\|vektor_aster]` | Regenerate the cars from `tools/blender/cars`, with review renders |
+| `python tools/art/build_flags.py game/unity/Assets/_REVKORA/Art/Flags/Resources/Flags` | Redraw the selectable flags (needs Pillow) |
 | `tools/windows/build-garage.ps1`, `build-strip.ps1 [-Device HIP\|OPTIX\|CUDA]` | Rebuild a scenery kit and bake its textures; a graphics card takes one to two minutes |
 | `tools/windows/build-controls.ps1` | Render the touch pedals, shift paddles and menu shapes |
 | `tools/windows/smoke-android.ps1 [-Quality 0\|1\|2] [-SoakMinutes N]` | Install the APK on a phone, run it and measure frame times; a soak also logs memory and battery temperature |
@@ -151,3 +152,6 @@ steps are ours, scaled to these cars. The official rulebook PDF could not be rea
 1. Describe its curves and panels in `tools/blender/cars/NAME.py`; names there replace the defaults of `car_surface.py`.
 2. Add it to `build-cars.ps1` and to the `Cars` table and balance in `ProjectSetup.cs`.
 3. Run `build-cars.ps1 -Car NAME`, then `setup-project.ps1 -Regenerate`, and add a row to the provenance manifest.
+
+## Car looks
+`VehicleStyle` on each car prefab applies a `CarLook`: paint and finish, wheel design and colour, plate text and flag. Choices live in `StyleOptions`; per-car values in `CarSave`, the flag and bought wheels in `SaveData`. Wheel designs come from `build_car.py --wheels`, drawn at 0.30 m and scaled to each car. `ProjectSetup.Dress` sets where plates and door flags sit; the door flag is draped over the body mesh, so regenerate the prefabs after changing a body. To add a flag, add its function to `build_flags.py`, its id to `StyleOptions.Flags` and its name to `Strings`. Flags that need a coat of arms (Mexico, Brazil, Ecuador and others) are not included yet.

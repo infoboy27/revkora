@@ -119,6 +119,22 @@ namespace Revkora.UI
             yield return new WaitForSecondsRealtime(0.5f);
             yield return Shot("11-vektor-aster");
             garage.StepCar(1);
+            garage.ShowStyle(true);
+            GameSession.Garage.EditStyle(c => { c.paint = StyleOptions.Paints[9]; c.plate = "JFM-27"; c.rimColor = StyleOptions.Rims[1]; });
+            GameSession.Garage.SetFlag("do");
+            garage.Style.Open(StylePanel.Tab.Paint);
+            yield return new WaitForSecondsRealtime(1.2f);
+            yield return Shot("15-style-paint");
+            garage.Style.Open(StylePanel.Tab.Wheels);
+            garage.Style.PreviewWheels("turbine");
+            yield return new WaitForSecondsRealtime(1.8f);
+            yield return Shot("16-style-wheels");
+            garage.Style.Open(StylePanel.Tab.Plate);
+            yield return new WaitForSecondsRealtime(1.8f);
+            yield return Shot("17-style-plate");
+            garage.ShowStyle(false);
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Shot("18-garage-styled");
             garage.ShowUpgrades(true);
             garage.Upgrades.Select(Tuning.UpgradeSlot.Turbo);
             garage.Upgrades.Preview(2);
@@ -196,6 +212,7 @@ namespace Revkora.UI
                 }
                 yield return null;
             }
+            yield return Shot("19-finish");
             float total = 0;
             foreach (float f in frames) total += f;
             frames.Sort();

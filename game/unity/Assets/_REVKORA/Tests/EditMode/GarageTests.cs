@@ -52,6 +52,51 @@ namespace Revkora.Tests.EditMode
         }
 
         [Test]
+        public void StyleSurvivesReloadAndNeverTouchesTheMatchingTime()
+        {
+            var g = Open();
+            g.RecordRun("a", 17, true);
+            double matched = g.SetupBestSeconds;
+            g.EditStyle(c => { c.paint = "#1A4FB4"; c.finish = 2; c.plate = PlateText.Clean("jfm-27"); });
+            g.SetFlag("do");
+            Assert.IsFalse(g.OwnsWheels("turbine"));
+            long before = g.Credits;
+            Assert.IsTrue(g.TryBuyWheels("turbine", 700));
+            Assert.IsFalse(g.TryBuyWheels("turbine", 700), "a design is paid once");
+            g.EditStyle(c => c.wheels = "turbine");
+
+            g = Open();
+            Assert.AreEqual(before - 700, g.Credits);
+            Assert.AreEqual(("#1A4FB4", 2, "JFM-27", "turbine", "do"), (g.Car.paint, g.Car.finish, g.Car.plate, g.Car.wheels, g.Data.flag));
+            Assert.AreEqual(1, g.Car.wins);
+            Assert.AreEqual(matched, g.SetupBestSeconds);
+
+            g.SelectCar("kairo_r6");
+            g.EditStyle(c => c.paint = "#0C0E12");
+            Assert.AreEqual("", g.Car.paint, "a car that is not owned keeps its factory look");
+            Assert.IsTrue(g.OwnsWheels("turbine"), "wheels fit every car");
+        }
+
+        [TestCase("jfm 27", "JFM 27")]
+        [TestCase("  a--b  c ", "A--B C")]
+        [TestCase("ñandú<b>!", "ANDB")]
+        [TestCase("ABCDEFGHIJ", "ABCDEFGH")]
+        [TestCase(null, "")]
+        public void PlatesKeepOnlyPlainCharacters(string typed, string plate) => Assert.AreEqual(plate, PlateText.Clean(typed));
+
+        [Test]
+        public void EveryWheelDesignHasMeshesForBothSides()
+        {
+            Assert.AreEqual(5, WheelCatalog.Default.styles.Length);
+            foreach (var w in WheelCatalog.Default.styles)
+                foreach (var side in new[] { w.left, w.right })
+                {
+                    Assert.AreEqual(VehicleVisual.LodCount, side.Length);
+                    foreach (var mesh in side) { Assert.NotNull(mesh); Assert.AreEqual(3, mesh.subMeshCount, mesh.name); }
+                }
+        }
+
+        [Test]
         public void OnePartPerSlotAndRemovedPartsStayOwned()
         {
             var g = Open();
@@ -305,9 +350,10 @@ namespace Revkora.Tests.EditMode
                     CollectionAssert.Contains(ids, id);
                 foreach (var lod in car.GetComponent<LODGroup>().GetLODs())
                 {
-                    // One mesh per part, plus the contact shadow shared by every level.
-                    CollectionAssert.AreEquivalent(ids, lod.renderers.Where(r => r.name != "ground_shadow").Select(r => r.GetComponentInParent<PartSlot>().slotId));
-                    Assert.AreEqual(1, lod.renderers.Count(r => r.name == "ground_shadow"));
+                    // One mesh per part, plus the contact shadow, plates and door flags shared by every level.
+                    CollectionAssert.AreEquivalent(ids, lod.renderers.Select(r => r.GetComponentInParent<PartSlot>()).Where(s => s != null).Select(s => s.slotId));
+                    CollectionAssert.AreEquivalent(new[] { "ground_shadow", "plate_front", "plate_rear", "plate_text", "plate_text", "flag_left", "flag_right" },
+                        lod.renderers.Where(r => r.GetComponentInParent<PartSlot>() == null).Select(r => r.name));
                 }
                 var front = visual.Slots.First(s => s.slotId == "wheel_FL").transform.position;
                 Assert.Greater(front.z, 1);
