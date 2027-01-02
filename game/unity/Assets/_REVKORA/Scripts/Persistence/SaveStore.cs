@@ -18,9 +18,10 @@ namespace Revkora.Persistence
         public bool automaticShift;
         public bool spanish = true;
         public double bestElapsedSeconds;
+        public float volume = 0.7f;
     }
 
-    /// <summary>Local JSON save, written through a temporary file with a backup for recovery.</summary>
+    /// <summary>Local JSON save, replaced atomically where the platform allows, with a backup for recovery.</summary>
     public sealed class SaveStore
     {
         private readonly string _path;
@@ -29,16 +30,31 @@ namespace Revkora.Persistence
         public static string DefaultPath => Path.Combine(Application.persistentDataPath, "garage.json");
         private string Backup => _path + ".bak";
 
-        public SaveData Load() => Read(_path) ?? Read(Backup) ?? new SaveData();
+        private string Temp => _path + ".tmp";
+
+        /// <summary>Main file, then a completed temporary file from an interrupted save, then the backup.</summary>
+        public SaveData Load() => Read(_path) ?? Read(Temp) ?? Read(Backup) ?? new SaveData();
 
         public void Save(SaveData data)
         {
-            string temp = _path + ".tmp";
-            File.WriteAllText(temp, JsonUtility.ToJson(data, true));
+            using (var stream = new FileStream(Temp, FileMode.Create, FileAccess.Write))
+            {
+                byte[] bytes = new System.Text.UTF8Encoding(false).GetBytes(JsonUtility.ToJson(data, true));
+                stream.Write(bytes, 0, bytes.Length);
+                stream.Flush(true);
+            }
+            if (!File.Exists(_path)) { File.Move(Temp, _path); return; }
+
             // Keep the last readable save as backup; never let a corrupt file replace it.
-            if (Read(_path) != null) File.Copy(_path, Backup, true);
-            if (File.Exists(_path)) File.Delete(_path);
-            File.Move(temp, _path);
+            bool readable = Read(_path) != null;
+            try { File.Replace(Temp, _path, readable ? Backup : null); }
+            catch (Exception e) when (e is PlatformNotSupportedException || e is IOException)
+            {
+                // No atomic replace here: Load can still recover the finished temporary file or the backup.
+                if (readable) File.Copy(_path, Backup, true);
+                File.Delete(_path);
+                File.Move(Temp, _path);
+            }
         }
 
         private static SaveData Read(string path)
