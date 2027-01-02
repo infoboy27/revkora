@@ -102,7 +102,7 @@ releases it. If the car does not move, the screen says what is missing: lights, 
 holds occlusion, shut lines, road film and lamp patterns in front, rear, side and half-top views; all LODs share its layout, and
 LOD1 and LOD2 draw shut lines there instead of modelling them. LOD1 and LOD2 panels overlap slightly to close
 cracks, and phones never use LOD0, whose 3 mm gaps alias into dots. The 2048 x 256 px tire strip covers half a turn: tread, ribs and lettering.
-The atlas multiplies the paint colour, so repainting a car needs no new texture. Phones import the atlas at 1024 px in ETC2 (Android) or ASTC (iOS).
+The atlas multiplies the paint colour, so repainting a car needs no new texture. Phones import the atlas in ETC2 (Android) or ASTC (iOS); Low and Medium load it at 1024 px.
 
 ## Phone performance
 Android builds contain ARMv7 and ARM64, because entry-level phones can be 32-bit only. Phones request 60 fps and start on Low with
@@ -182,3 +182,6 @@ The trophy is made by `tools/blender/build_trophy.py` from the corners of the br
 Compare looks on a PC: `smoke.ps1 -Quality 0|1|2|3`. Measure speed only on real devices: `smoke-android.ps1 -Quality N -SoakMinutes 1`.
 
 BLU B130DL, one minute per setting, 2027-01-02: Low 61 fps, High 26-31 fps, Ultra 25-26 fps. On Low the reported GPU time stays at 15-17 ms with 0.75, 0.6 and 0.5 render size, so it includes waiting for the display and does not prove a GPU limit. Short drops (one lap in about ten, down to 45-48 fps) also happen at 0.6; their cause is not known yet.
+
+## iPhone
+`tools/windows/build.ps1 -Target iOS` writes an Xcode project to `game/unity/Builds/iOS/REVKORA`. Files copied from Windows lose their execute permission, so pack them with it or run `chmod -R 755` on the Mac. Open `Unity-iPhone.xcodeproj`, choose your own team under Signing & Capabilities, connect the phone and press Run. No signing data belongs in this repository. Not built on a Mac yet.

@@ -21,6 +21,9 @@ namespace Revkora.Editor
             Build(BuildTarget.Android, "Builds/Android/REVKORA-dev.apk");
         }
 
+        /// <summary>Writes an Xcode project. Signing happens on the Mac, with the owner's own account.</summary>
+        public static void IOS() => Build(BuildTarget.iOS, "Builds/iOS/REVKORA");
+
         private static void Build(BuildTarget target, string output)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(output));
