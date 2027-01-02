@@ -16,7 +16,7 @@ generated on Windows, but compiling and signing them requires macOS with Xcode. 
 |---|---|
 | `tools/windows/verify.ps1` | Check tools, editor signature, project pin and disk errors |
 | `tools/windows/open-unity.ps1` | Open the project |
-| `tools/windows/setup-project.ps1` | Regenerate settings, prefab and provisional scenes |
+| `tools/windows/setup-project.ps1` | Create missing settings, prefab and scenes; `-Regenerate` overwrites them |
 | `tools/windows/test.ps1 [-Mode EditMode\|PlayMode\|All]` | Unity tests; NUnit reports in `game/unity/Logs` |
 | `tools/windows/smoke.ps1` | Drive the Windows build through a full run and save screenshots |
 | `tools/windows/build.ps1 -Target Windows\|Android` | Development build into `game/unity/Builds` |
@@ -27,7 +27,9 @@ generated on Windows, but compiling and signing them requires macOS with Xcode. 
 Set `REVKORA_UNITY_ROOT` (folder that contains `6000.3.31f1`) or `REVKORA_BLENDER` (path to blender.exe) for other locations.
 Close the Unity editor before running setup, tests or builds: a project can be open only once.
 
-`setup-project.ps1` overwrites the three scenes and the Kairo prefab. It keeps existing vehicle, tire and material assets.
+`setup-project.ps1` only creates what is missing. `-Regenerate` overwrites the three scenes, the Kairo prefab and project
+settings; it keeps existing vehicle, tire and material assets. Use `-Folder NAME` with `build.ps1` and `smoke.ps1` to build
+Windows beside a running game.
 Stop using it for scenes once they are edited by hand.
 
 ## Importing a model from Meshy
@@ -46,6 +48,13 @@ Conventions: metres, tires on Z=0, centred on X=0, front towards Blender -Y (Uni
 ## Controls
 Keyboard: W throttle, Space launch brake, E/Q shift up/down, R start or repeat. Gamepad: right/left trigger, right/left
 shoulder, Start. Touch buttons are on screen. Hold the brake to rev before green; throttle without it is a false start.
+
+Engine speed at green matters: too low bogs, too high spins the tires; about 2,500 rpm suits the stock Kairo. Slow frames are
+simulated in full, and a gap over 2 s or losing focus pauses the race. The rival drives the stock car under the same rules,
+with seeded reaction (0.25-0.50 s), launch and shift points, and no rubber-banding. Engine sound is synthesized in
+`Scripts/Audio`; there are no recordings. The launch, rival and reward values are provisional balance.
+
+The Android build reports shader warnings for URP Terrain/Lit having no supported subshader. The game uses no terrain.
 
 ## Code layout
 `Revkora.Physics`, `Racing`, `Tuning`, `Economy` and `Blockchain` have no engine references. `Racing` advances in fixed 60 Hz
