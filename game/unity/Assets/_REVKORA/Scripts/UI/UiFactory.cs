@@ -1,0 +1,100 @@
+using System;
+using Revkora.Core;
+using TMPro;
+using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.UI;
+
+namespace Revkora.UI
+{
+    /// <summary>Builds the provisional uGUI screens with brand tokens. Rects are normalized to the safe area.</summary>
+    public static class UiFactory
+    {
+        public static RectTransform Canvas(string name)
+        {
+            var go = new GameObject(name, typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            go.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = go.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.matchWidthOrHeight = 1;
+            if (EventSystem.current == null) new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+
+            var safe = Child(go.transform, "SafeArea", new Rect(0, 0, 1, 1));
+            var area = Screen.safeArea;
+            if (Screen.width > 0 && Screen.height > 0 && area.width > 0)
+            {
+                safe.anchorMin = new Vector2(area.xMin / Screen.width, area.yMin / Screen.height);
+                safe.anchorMax = new Vector2(area.xMax / Screen.width, area.yMax / Screen.height);
+            }
+            return safe;
+        }
+
+        public static RectTransform Child(Transform parent, string name, Rect r)
+        {
+            var rt = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
+            rt.SetParent(parent, false);
+            rt.anchorMin = r.min;
+            rt.anchorMax = r.max;
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+            return rt;
+        }
+
+        public static Image Panel(Transform parent, string name, Rect r, Color color)
+        {
+            var image = Child(parent, name, r).gameObject.AddComponent<Image>();
+            image.color = color;
+            image.raycastTarget = false;
+            return image;
+        }
+
+        public static TextMeshProUGUI Text(Transform parent, string name, Rect r, float size, Color color,
+            TextAlignmentOptions align = TextAlignmentOptions.MidlineLeft, FontStyles style = FontStyles.Normal)
+        {
+            var t = Child(parent, name, r).gameObject.AddComponent<TextMeshProUGUI>();
+            t.fontSize = t.fontSizeMax = size;
+            t.fontSizeMin = size * 0.6f;
+            t.enableAutoSizing = true;
+            t.color = color;
+            t.alignment = align;
+            t.fontStyle = style;
+            t.raycastTarget = false;
+            return t;
+        }
+
+        /// <summary>Primary buttons use Carbon on Orange, per the brand contrast rule.</summary>
+        public static TextMeshProUGUI Button(Transform parent, string name, Rect r, UnityAction onClick, bool primary = false)
+        {
+            var image = Panel(parent, name, r, primary ? Brand.Orange : Brand.Asphalt);
+            image.raycastTarget = true;
+            var button = image.gameObject.AddComponent<Button>();
+            button.targetGraphic = image;
+            button.onClick.AddListener(onClick);
+            return Text(image.transform, "Label", new Rect(0.06f, 0.08f, 0.88f, 0.84f), primary ? 40 : 30,
+                primary ? Brand.Carbon : Brand.Ice, TextAlignmentOptions.Center, primary ? FontStyles.Bold : FontStyles.Normal);
+        }
+
+        public static HoldButton Hold(Transform parent, string name, Rect r, string label, Action<bool> changed)
+        {
+            // A light wash stays visible over both the night scene and the barriers.
+            var c = Brand.Ice;
+            c.a = 0.2f;
+            var image = Panel(parent, name, r, c);
+            image.raycastTarget = true;
+            Text(image.transform, "Label", new Rect(0.05f, 0.1f, 0.9f, 0.8f), 34, Brand.Ice, TextAlignmentOptions.Center, FontStyles.Bold).text = label;
+            var hold = image.gameObject.AddComponent<HoldButton>();
+            hold.Changed = changed;
+            return hold;
+        }
+    }
+
+    public sealed class HoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
+    {
+        public Action<bool> Changed;
+        public void OnPointerDown(PointerEventData e) => Changed?.Invoke(true);
+        public void OnPointerUp(PointerEventData e) => Changed?.Invoke(false);
+        private void OnDisable() => Changed?.Invoke(false);
+    }
+}

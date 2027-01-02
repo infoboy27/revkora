@@ -1,0 +1,143 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using Revkora.Blockchain;
+using Revkora.Core;
+using Revkora.Economy;
+using Revkora.Garage;
+using Revkora.Persistence;
+using Revkora.Vehicles;
+using UnityEditor;
+using UnityEngine;
+
+namespace Revkora.Tests.EditMode
+{
+    public class GarageTests
+    {
+        private string _path;
+
+        [SetUp] public void SetUp() => _path = Path.Combine(Application.temporaryCachePath, Guid.NewGuid().ToString("N") + ".json");
+
+        [TearDown]
+        public void TearDown()
+        {
+            foreach (var s in new[] { "", ".bak", ".tmp" }) File.Delete(_path + s);
+        }
+
+        private GarageService Open() => new GarageService(new SaveStore(_path));
+
+        [Test]
+        public void PurchaseTuningAndBestTimeSurviveReload()
+        {
+            var g = Open();
+            Assert.AreEqual(5000, g.Credits);
+            Assert.IsTrue(g.TryBuyTire("sport", 600));
+            Assert.IsFalse(g.TryBuyTire("sport", 600));
+            g.SetFinalDrive(1.1);
+            Assert.IsTrue(g.RecordRun("a", 17));
+            Assert.IsFalse(g.RecordRun("b", 18));
+
+            g = Open();
+            Assert.AreEqual(4600, g.Credits);
+            Assert.AreEqual("sport", g.Data.equippedTire);
+            Assert.AreEqual(1.1f, g.Data.finalDriveScale);
+            Assert.AreEqual(17, g.Data.bestElapsedSeconds);
+        }
+
+        [Test]
+        public void RunRewardIsPaidOnce()
+        {
+            var g = Open();
+            g.RecordRun("same", 17);
+            g.RecordRun("same", 16);
+            Assert.AreEqual(5100, g.Credits);
+            Assert.AreEqual(17, g.Data.bestElapsedSeconds);
+        }
+
+        [Test]
+        public void UnaffordableOrUnownedPartsAreRefused()
+        {
+            var g = Open();
+            Assert.IsFalse(g.TryBuyTire("gold", 5001));
+            Assert.IsFalse(g.EquipTire("gold"));
+            Assert.AreEqual(5000, g.Credits);
+        }
+
+        [Test]
+        public void CorruptSaveRecoversFromBackup()
+        {
+            var g = Open();
+            g.RecordRun("a", 17);
+            g.RecordRun("b", 16);
+            File.WriteAllText(_path, "{ broken");
+            Assert.AreEqual(5100, Open().Credits);
+        }
+
+        [Test]
+        public void LedgerRejectsDuplicateKeysAndOverdraft()
+        {
+            var ledger = new CreditsLedger(new List<LedgerEntry>());
+            Assert.IsTrue(ledger.TryApply("a", 10, ""));
+            Assert.IsFalse(ledger.TryApply("a", 10, ""));
+            Assert.IsFalse(ledger.TryApply("b", -11, ""));
+            Assert.AreEqual(10, ledger.Balance);
+        }
+
+        [Test]
+        public void MockOwnershipWorksAndOutageGrantsNothing()
+        {
+            var mock = new MockOwnershipProvider(new[] { new ChainAsset { AssetId = "car-1", OwnerId = "test-owner" } });
+            Assert.IsTrue(mock.OwnsAsync("test-owner", "car-1").Result);
+            Assert.IsFalse(mock.OwnsAsync("other", "car-1").Result);
+            Assert.AreEqual(1, mock.GetInventoryAsync("test-owner").Result.Count);
+            mock.IsAvailable = false;
+            Assert.IsFalse(mock.OwnsAsync("test-owner", "car-1").Result);
+            Assert.IsFalse(new DisabledOwnershipProvider().OwnsAsync("test-owner", "car-1").Result);
+        }
+
+        [Test]
+        public void GameplayDoesNotDependOnBlockchain()
+        {
+            foreach (var type in new[] { typeof(GarageService), typeof(VehicleDefinition), typeof(Racing.RaceSession), typeof(Physics.DragSimulation) })
+                Assert.IsFalse(type.Assembly.GetReferencedAssemblies().Any(a => a.Name == "Revkora.Blockchain"), type.Name);
+        }
+
+        [Test]
+        public void EveryStringHasBothLanguages()
+        {
+            foreach (var s in Strings.All)
+            {
+                Assert.IsNotEmpty(s.Value.en, s.Key);
+                Assert.IsNotEmpty(s.Value.es, s.Key);
+            }
+        }
+
+        [Test]
+        public void KairoPrefabHasSwappablePartsAndLods()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<VehicleDefinition>("Assets/_REVKORA/ScriptableObjects/KairoC1.asset").prefab;
+            var car = UnityEngine.Object.Instantiate(prefab);
+            try
+            {
+                var visual = car.GetComponent<VehicleVisual>();
+                var ids = visual.Slots.Select(s => s.slotId).ToArray();
+                foreach (var id in new[] { "chassis", "hood", "bumper_front", "bumper_rear", "spoiler", "engine", "wheel_FL", "wheel_FR", "wheel_RL", "wheel_RR", "brake_FL" })
+                    CollectionAssert.Contains(ids, id);
+                Assert.IsTrue(car.GetComponent<LODGroup>().GetLODs().All(l => l.renderers.Length == ids.Length));
+                var front = visual.Slots.First(s => s.slotId == "wheel_FL").transform.position;
+                Assert.Greater(front.z, 1);
+                Assert.Less(front.x, 0);
+                Assert.AreEqual(0.3f, front.y, 0.01f);
+
+                var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Assert.IsTrue(visual.FitPart("spoiler", part));
+                Assert.IsFalse(visual.FitPart("missing", part));
+                UnityEngine.Object.DestroyImmediate(part);
+                Assert.AreEqual(1, visual.Slots.First(s => s.slotId == "spoiler").transform.childCount);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(car); }
+        }
+    }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "Revkora.Persistence",
+  "rootNamespace": "Revkora.Persistence",
+  "references": [
+    "Revkora.Economy"
+  ],
+  "noEngineReferences": false,
+  "autoReferenced": false
+}

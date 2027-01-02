@@ -1,0 +1,9 @@
+{
+  "name": "Revkora.Vehicles",
+  "rootNamespace": "Revkora.Vehicles",
+  "references": [
+    "Revkora.Physics"
+  ],
+  "noEngineReferences": false,
+  "autoReferenced": false
+}

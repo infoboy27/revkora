@@ -1,0 +1,45 @@
+using System.Collections.Generic;
+
+namespace Revkora.Core
+{
+    /// <summary>Minimal bilingual string table; replace with Unity Localization when copy is approved (RVK-019).</summary>
+    public static class Strings
+    {
+        public static bool Spanish = true;
+
+        private static readonly Dictionary<string, (string en, string es)> Table = new Dictionary<string, (string, string)>
+        {
+            ["garage"] = ("GARAGE", "GARAJE"),
+            ["race"] = ("PRACTICE RUN", "PRÁCTICA"),
+            ["credits"] = ("{0:N0} GC", "{0:N0} GC"),
+            ["best"] = ("Best ET  {0}", "Mejor ET  {0}"),
+            ["specs"] = ("{0:0} hp   |   {1:0} kg   |   {2} gears   |   FWD", "{0:0} hp   |   {1:0} kg   |   {2} marchas   |   FWD"),
+            ["final_drive"] = ("Final drive  {0:0.00}", "Relación final  {0:0.00}"),
+            ["tire_buy"] = ("Sport tires  {0} GC", "Neumáticos sport  {0} GC"),
+            ["tire_stock"] = ("Tires: street", "Neumáticos: calle"),
+            ["tire_sport"] = ("Tires: sport", "Neumáticos: sport"),
+            ["auto"] = ("Shifting: automatic", "Cambio: automático"),
+            ["manual"] = ("Shifting: manual", "Cambio: manual"),
+            ["language"] = ("Español", "English"),
+            ["start"] = ("START", "SALIDA"),
+            ["restart"] = ("RUN AGAIN", "REPETIR"),
+            ["back"] = ("GARAGE", "GARAJE"),
+            ["staging"] = ("Hold BRAKE to rev before green.  W throttle, Space brake, E/Q shift", "Mantén FRENO para acelerar antes del verde.  W acelera, Espacio frena, E/Q marchas"),
+            ["ready"] = ("READY {0}", "LISTO {0}"),
+            ["go"] = ("GO!", "¡YA!"),
+            ["false_start"] = ("FALSE START", "SALIDA EN FALSO"),
+            ["finish"] = ("FINISH", "META"),
+            ["result"] = ("ET  {0}\nReaction  {1}\nTrap speed  {2:0.0} km/h", "ET  {0}\nReacción  {1}\nVelocidad final  {2:0.0} km/h"),
+            ["record"] = ("NEW BEST", "NUEVO RÉCORD"),
+            ["reward"] = ("+{0} GC", "+{0} GC"),
+            ["throttle"] = ("THROTTLE", "ACELERAR"),
+            ["brake"] = ("BRAKE", "FRENO"),
+            ["spin"] = ("WHEELSPIN", "PATINA"),
+        };
+
+        public static string Get(string key) => Table.TryGetValue(key, out var v) ? (Spanish ? v.es : v.en) : key;
+        public static string Get(string key, params object[] args) => string.Format(Get(key), args);
+        public static string Time(double seconds) => seconds > 0 ? seconds.ToString("0.000") + " s" : "--";
+        public static IEnumerable<KeyValuePair<string, (string en, string es)>> All => Table;
+    }
+}

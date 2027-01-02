@@ -1,0 +1,7 @@
+{
+  "name": "Revkora.Racing",
+  "rootNamespace": "Revkora.Racing",
+  "references": ["Revkora.Physics"],
+  "noEngineReferences": true,
+  "autoReferenced": false
+}

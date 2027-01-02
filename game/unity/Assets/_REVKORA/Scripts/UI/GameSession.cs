@@ -1,0 +1,49 @@
+using Revkora.Core;
+using Revkora.Garage;
+using Revkora.Persistence;
+using Revkora.Physics;
+using Revkora.Tuning;
+using Revkora.Vehicles;
+using UnityEngine;
+
+namespace Revkora.UI
+{
+    public static class SceneNames
+    {
+        public const string Boot = "Boot";
+        public const string Garage = "Garage";
+        public const string Strip = "Strip";
+    }
+
+    /// <summary>Holds the local garage between scenes.</summary>
+    public static class GameSession
+    {
+        /// <summary>Tests set this before loading a scene so they never touch the player's save.</summary>
+        public static string SavePathOverride;
+        private static GarageService _garage;
+
+        public static GarageService Garage
+        {
+            get
+            {
+                if (_garage != null) return _garage;
+                _garage = new GarageService(new SaveStore(SavePathOverride ?? SaveStore.DefaultPath));
+                Strings.Spanish = _garage.Data.spanish;
+                return _garage;
+            }
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void Reset() => _garage = null;
+
+        public static VehicleSpec TunedSpec(VehicleDefinition vehicle, TireDefinition sportTire)
+        {
+            var setup = new TuningSetup
+            {
+                FinalDriveScale = Garage.Data.finalDriveScale,
+                TireGrip = Garage.Data.equippedTire == sportTire.id ? sportTire.grip : 0
+            };
+            return setup.Apply(vehicle.ToSpec());
+        }
+    }
+}

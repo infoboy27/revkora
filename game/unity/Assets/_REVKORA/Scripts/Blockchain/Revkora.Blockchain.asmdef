@@ -1,0 +1,7 @@
+{
+  "name": "Revkora.Blockchain",
+  "rootNamespace": "Revkora.Blockchain",
+  "references": [],
+  "noEngineReferences": true,
+  "autoReferenced": false
+}

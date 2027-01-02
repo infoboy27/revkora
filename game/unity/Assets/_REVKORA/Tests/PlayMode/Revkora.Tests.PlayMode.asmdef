@@ -1,0 +1,25 @@
+{
+  "name": "Revkora.Tests.PlayMode",
+  "rootNamespace": "Revkora.Tests.PlayMode",
+  "references": [
+    "Revkora.Core",
+    "Revkora.Economy",
+    "Revkora.Persistence",
+    "Revkora.Tuning",
+    "Revkora.Garage",
+    "Revkora.Vehicles",
+    "Revkora.Physics",
+    "Revkora.Racing",
+    "Revkora.UI",
+    "UnityEngine.TestRunner"
+  ],
+  "includePlatforms": [],
+  "autoReferenced": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ]
+}
