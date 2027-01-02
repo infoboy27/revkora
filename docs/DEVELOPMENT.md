@@ -21,6 +21,7 @@ generated on Windows, but compiling and signing them requires macOS with Xcode. 
 | `tools/windows/smoke.ps1` | Drive the Windows build through a full run and save screenshots |
 | `tools/windows/build.ps1 -Target Windows\|Android` | Development build into `game/unity/Builds` |
 | `tools/windows/build-kairo.ps1` | Regenerate the Kairo C1 from the approved V1.0 design, with review renders |
+| `tools/windows/smoke-android.ps1 [-Quality 0\|1\|2]` | Install the APK on a phone, run it and measure frame times |
 | `tools/windows/validate-asset.ps1 [-Path file] [-Kind hero\|rival\|prop]` | Validate FBX/OBJ/GLB |
 | `tools/windows/test-pipeline.ps1` | Check that the validator accepts good files and rejects broken ones |
 
@@ -56,6 +57,21 @@ with seeded reaction (0.25-0.50 s), launch and shift points, and no rubber-bandi
 `Scripts/Audio`; there are no recordings. The launch, rival and reward values are provisional balance.
 
 The Android build reports shader warnings for URP Terrain/Lit having no supported subshader. The game uses no terrain.
+
+## Phone performance
+Android builds contain ARMv7 and ARM64, because entry-level phones can be 32-bit only. Phones request 60 fps and start on Low with
+under 3.5 GB of RAM or four cores, otherwise on Medium; a device that averages under 48 fps steps down one level at the next
+scene load. Low and Medium skip HDR and additional lights; a contact shadow grounds the car without real-time shadows.
+
+Measured 2027-01-02 on a BLU B130DL (Android 10, 32-bit, 2 GB, PowerVR GE8300), 1440x720, one automated race each:
+
+| Level | Before | After |
+|---|---|---|
+| Low (selected automatically) | 62 fps, GPU 17.6 ms | 62 fps, no frame over 25 ms, GPU 14-16 ms |
+| Medium | 34 fps, GPU 53.9 ms | 45 fps, GPU 39.8 ms |
+
+"Before" Low already included the 60 fps target and the lighter LOD2. Do not touch the phone while `smoke-android.ps1` runs: a tap on GARAGE ends the run.
+Two-finger input cannot be injected over adb on this phone and needs a person.
 
 ## Code layout
 `Revkora.Physics`, `Racing`, `Tuning`, `Economy` and `Blockchain` have no engine references. `Racing` advances in fixed 60 Hz
