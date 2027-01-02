@@ -1,0 +1,22 @@
+{
+  "name": "Revkora.Editor",
+  "rootNamespace": "Revkora.Editor",
+  "references": [
+    "Revkora.Core",
+    "Revkora.Economy",
+    "Revkora.Persistence",
+    "Revkora.Tuning",
+    "Revkora.Garage",
+    "Revkora.Vehicles",
+    "Revkora.Physics",
+    "Revkora.Racing",
+    "Revkora.UI",
+    "Unity.TextMeshPro",
+    "Unity.RenderPipelines.Universal.Runtime",
+    "Unity.RenderPipelines.Core.Runtime"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "autoReferenced": false
+}
