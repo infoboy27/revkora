@@ -243,7 +243,7 @@ namespace Revkora.Editor
             // Paint and lamps use the atlas of their own car; the other materials are shared.
             CarMaterial(importer, art, "rvk_paint_silver", car.paint, 0.6f, 0.92f, 0, atlas);
             CarMaterial(importer, SharedCarArt, "rvk_trim_carbon", "#11151B", 0, 0.45f);
-            CarMaterial(importer, SharedCarArt, "rvk_glass", "#3A4652", 0.85f, 0.96f);
+            CarMaterial(importer, SharedCarArt, "rvk_glass", "#8296A6", 0.9f, 0.97f);
             CarMaterial(importer, SharedCarArt, "rvk_rubber", "#FFFFFF", 0, 0.3f, 0, tire);
             CarMaterial(importer, SharedCarArt, "rvk_alloy", "#B4BBC2", 0.95f, 0.78f);
             CarMaterial(importer, art, "rvk_lamp_front", "#E6F0FA", 0, 0.9f, 2.2f, atlas);
@@ -730,7 +730,7 @@ namespace Revkora.Editor
             var cup = LoadOrCreate(Root + "Art/Garage/rvk_trophy.asset", () => new Mesh());
             // Radius and height from foot to rim, then back down inside the bowl.
             var profile = new[] { (0.10f, 0f), (0.10f, 0.07f), (0.07f, 0.08f), (0.025f, 0.12f), (0.02f, 0.2f), (0.05f, 0.23f), (0.11f, 0.29f), (0.135f, 0.38f), (0.14f, 0.48f), (0.125f, 0.48f), (0.1f, 0.34f), (0f, 0.28f) };
-            const int sides = 20;
+            const int sides = 32;
             var v = new List<Vector3>();
             var tris = new List<int>();
             for (int i = 0; i + 1 < profile.Length; i++)
@@ -745,10 +745,23 @@ namespace Revkora.Editor
             cup.SetVertices(v);
             cup.SetTriangles(tris, 0);
             cup.RecalculateNormals();
+            // Smooth around the cup, sharp between the steps of the profile.
+            var flat = cup.normals;
+            var n0 = cup.normals;
+            for (int i = 0; i < n0.Length; i++)
+            {
+                int ring = i / (sides * 4) * sides * 4, side = (i - ring) / 4, corner = i % 4;
+                int other = ring + (side + (corner < 2 ? sides - 1 : 1)) % sides * 4;
+                n0[i] = (n0[i] + flat[other]).normalized;
+            }
+            cup.normals = n0;
             cup.RecalculateBounds();
             EditorUtility.SetDirty(cup);
             var metal = LoadOrCreate(Root + "Art/Garage/M_Trophy.mat", () => new Material(Shader.Find("Universal Render Pipeline/Lit")));
-            metal.SetFloat("_Metallic", 0.75f);
+            metal.EnableKeyword("_EMISSION");
+            metal.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            metal.SetColor("_EmissionColor", new Color(0.1f, 0.1f, 0.1f));
+            metal.SetFloat("_Metallic", 0.6f);
             metal.SetFloat("_Smoothness", 0.8f);
             EditorUtility.SetDirty(metal);
             var wood = LoadOrCreate(Root + "Art/Garage/M_TrophyShelf.mat", () =>
@@ -994,6 +1007,61 @@ namespace Revkora.Editor
             return tree;
         }
 
+        private static Celebration BuildCelebration()
+        {
+            var root = new GameObject("Celebration").AddComponent<Celebration>();
+            var paper = LoadOrCreate(StripArt + "M_Confetti.mat", () =>
+            {
+                var m = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit"));
+                m.SetFloat("_Cull", (float)CullMode.Off);
+                return m;
+            });
+            var go = new GameObject("Confetti", typeof(ParticleSystem));
+            go.transform.SetParent(root.transform, false);
+            go.transform.localPosition = new Vector3(-0.3f, 4.2f, 1.6f);
+            var particles = go.GetComponent<ParticleSystem>();
+            var main = particles.main;
+            main.playOnAwake = true;
+            main.loop = true;
+            main.maxParticles = 160;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.useUnscaledTime = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(3.5f, 6.5f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.2f, 1.6f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.1f);
+            main.startRotation3D = true;
+            main.startRotationX = main.startRotationY = main.startRotationZ = new ParticleSystem.MinMaxCurve(0, Mathf.PI * 2);
+            main.gravityModifier = 0.045f;
+            var colours = new Gradient { mode = GradientMode.Fixed };
+            colours.SetKeys(new[] { new GradientColorKey(Brand.Orange, 0.4f), new GradientColorKey(Brand.Ice, 0.7f), new GradientColorKey(Brand.Green, 0.88f), new GradientColorKey(Brand.Red, 1) },
+                new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(1, 1) });
+            main.startColor = new ParticleSystem.MinMaxGradient(colours) { mode = ParticleSystemGradientMode.RandomColor };
+            var emission = particles.emission;
+            emission.enabled = false;
+            var shape = particles.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(5.5f, 2.4f, 5);
+            var turn = particles.rotationOverLifetime;
+            turn.enabled = true;
+            turn.separateAxes = true;
+            turn.x = turn.y = new ParticleSystem.MinMaxCurve(-4, 4);
+            var renderer = go.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Mesh;
+            renderer.mesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+            renderer.sharedMaterial = paper;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+
+            var cup = new GameObject("Title Trophy", typeof(MeshFilter), typeof(MeshRenderer));
+            cup.transform.SetParent(root.transform, false);
+            cup.transform.localPosition = new Vector3(1.5f, 0, 1.9f);
+            cup.transform.localScale = Vector3.one * 1.7f;
+            cup.GetComponent<MeshFilter>().sharedMesh = AssetDatabase.LoadAssetAtPath<Mesh>(Root + "Art/Garage/rvk_trophy.asset");
+            cup.GetComponent<MeshRenderer>().sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>(Root + "Art/Garage/M_Trophy.mat");
+            cup.SetActive(false);
+            Wire(root, ("confetti", particles), ("trophy", cup.GetComponent<MeshRenderer>()));
+            return root;
+        }
+
         private static Renderer Board(Transform parent, string name, Vector3 centre, Quaternion rotation, Vector2 size, Material material)
         {
             var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -1104,7 +1172,7 @@ namespace Revkora.Editor
             var car = new GameObject("Car Anchor").transform;
             car.position = new Vector3(2.4f, 0, 0);
             Wire(new GameObject("Strip Controller").AddComponent<StripController>(),
-                ("tree", tree), ("carAnchor", car), ("raceCamera", camera));
+                ("tree", tree), ("carAnchor", car), ("raceCamera", camera), ("celebration", BuildCelebration()));
             EditorSceneManager.SaveScene(scene, ScenePath(SceneNames.Strip));
         }
     }

@@ -21,6 +21,7 @@ namespace Revkora.UI
         [SerializeField] private StartTree tree;
         [SerializeField] private Transform carAnchor;
         [SerializeField] private Camera raceCamera;
+        [SerializeField] private Celebration celebration;
         [SerializeField] private Vector3 cameraOffset = new Vector3(2.5f, 1.9f, -7.4f);
 
         private VehicleDefinition vehicle;
@@ -33,6 +34,7 @@ namespace Revkora.UI
         private double _playerTarget, _rivalTarget, _playerDelay, _rivalDelay;
         private string _rivalId;
         private DriverInput _input;
+        private RaceCamera _view;
         private VehicleVisual _visual;
         private readonly FixedTickClock _clock = new FixedTickClock();
         private double _previousDistance, _previousRivalDistance;
@@ -47,7 +49,7 @@ namespace Revkora.UI
         private string _runId;
         private RacePhase _shownPhase = (RacePhase)(-1);
 
-        private GameObject _back;
+        private GameObject _back, _dash;
         private TextMeshProUGUI _speed, _gear, _rpm, _timer, _message, _hint, _torque, _resultText, _resultTitle, _reward, _pauseLabel, _again, _target, _versus, _tutorialStep, _tutorialText;
         private Tachometer _tachometer;
         private RawImage _rivalFlag;
@@ -83,6 +85,7 @@ namespace Revkora.UI
             _boost = GameSession.Boost;
             Session = new RaceSession(spec);
             _input = new DriverInput();
+            _view = new RaceCamera(raceCamera, cameraOffset);
             _visual = Instantiate(vehicle.prefab, carAnchor, false).GetComponent<VehicleVisual>();
             _visual.GetComponent<VehicleStyle>().Apply(StyleOptions.Player());
             _rivalAnchor = new GameObject("Rival Anchor").transform;
@@ -95,6 +98,7 @@ namespace Revkora.UI
                 Guide = new TutorialGuide(vehicle.redlineRpm * 0.97, vehicle.limiterRpm, vehicle.gearRatios.Length, GameSession.Garage.Data.automaticShift);
             GameSession.TutorialRequested = false;
             _rivalAnchor.gameObject.SetActive(Guide == null);
+            if (Guide == null) _view.PlayIntro();
             Present();
         }
 
@@ -104,6 +108,7 @@ namespace Revkora.UI
         {
             // The tutorial starts the countdown itself once the car is staged.
             if (Guide != null || _paused || Session.Phase != RacePhase.Staging) return;
+            _view.Skip();
             var lights = RaceRules.Tree(_class);
             Session.StartCountdown(lights, _playerDelay);
             _rival.Session.StartCountdown(lights, _rivalDelay);
@@ -118,6 +123,8 @@ namespace Revkora.UI
             _clock.Reset();
             _previousDistance = _previousRivalDistance = 0;
             _input.Timeline.Flush();
+            celebration.Stop();
+            _view.Chase();
         }
 
         /// <summary>Same class and time category as the player; the handicap comes only from the class rules.</summary>
@@ -177,6 +184,8 @@ namespace Revkora.UI
             Guide?.Restart();
             Session.Restart();
             NewRun();
+            // A new cup round brings a new rival, so introduce both cars again.
+            if (_cup != null) _view.PlayIntro();
         }
 
         /// <summary>Leaves the tutorial for a normal practice run. Skipping also counts as seen.</summary>
@@ -253,8 +262,9 @@ namespace Revkora.UI
             _rivalAnchor.localPosition = new Vector3(RivalLaneX, 0, rz);
             _rivalVisual.SetDistance(rz);
             PresentAudio(sim);
-            raceCamera.transform.position = carAnchor.position + cameraOffset;
-            raceCamera.transform.LookAt(carAnchor.position + new Vector3(-1.7f, 0.45f, 4));
+            // Staging with the pedals also ends the opening shot.
+            if (_view.InIntro && (_throttle > 0 || _brake)) _view.Skip();
+            _view.Present(carAnchor.position, _paused ? 0 : Time.unscaledDeltaTime);
             tree.Show(0, _rival.Session);
             tree.Show(1, Session);
 
@@ -355,6 +365,9 @@ namespace Revkora.UI
             _start.SetActive(Guide == null && _shownPhase == RacePhase.Staging);
             _hint.transform.parent.gameObject.SetActive(Guide == null && _shownPhase == RacePhase.Staging);
             _touch.SetActive(!ended);
+            // The results repeat these numbers, and the view stays clear for the car.
+            _dash.SetActive(!ended);
+            _tachometer.gameObject.SetActive(!ended);
             _results.SetActive(ended);
             if (_shownPhase == RacePhase.Staging || ended) _message.text = "";
             if (_shownPhase == RacePhase.Running) _audio.Synth.Beep(1320);
@@ -404,13 +417,17 @@ namespace Revkora.UI
                 + $"\n<color=#F97316>{Strings.Get("reason_" + Outcome.Value.reason)}</color>";
             _reward.text = owned ? Strings.Get("reward", won ? winReward : GarageService.ValidRunReward) + (best ? "   " + Strings.Get("record") : "")
                 : Strings.Get("test_result");
-            SettleCup(won);
+            bool champion = SettleCup(won);
+            if (!won) return;
+            _view.Celebrate();
+            celebration.Play(carAnchor.position, champion ? _tier : -1);
+            _audio.Synth.Beep(champion ? 1760 : 1320);
         }
 
         /// <summary>One run decides each cup round, false starts included.</summary>
-        private void SettleCup(bool won)
+        private bool SettleCup(bool won)
         {
-            if (_cup == null) return;
+            if (_cup == null) return false;
             var g = GameSession.Garage;
             long prize = Cup.Prize(_cup.Tier, !g.WonCup((int)_cup.Class, _cup.Tier));
             bool champion = g.FinishCupRound(_cupId, _round, won, Cup.Rounds, prize);
@@ -427,6 +444,7 @@ namespace Revkora.UI
             }
             _again.text = g.InCup ? Strings.Get("round_" + g.Data.cup.round) : Strings.Get("back");
             _back.SetActive(g.InCup);
+            return champion;
         }
 
         private void Decide()
@@ -460,6 +478,7 @@ namespace Revkora.UI
             _message = UiFactory.Text(ui, "Message", new Rect(0.04f, 0.72f, 0.46f, 0.13f), 76, Brand.Ice, TextAlignmentOptions.Center, FontStyles.Bold);
 
             var dash = UiFactory.Card(ui, "Dash", new Rect(0.335f, 0.04f, 0.4f, 0.15f)).transform;
+            _dash = dash.gameObject;
             _tachometer = Tachometer.Create(ui, new Rect(0.175f, 0.03f, 0.14f, 0.25f), vehicle.redlineRpm, vehicle.limiterRpm,
                 new Vector2((float)TutorialGuide.MinStagingRpm, (float)TutorialGuide.MaxStagingRpm));
             _gear = _tachometer.Gear;
@@ -475,10 +494,10 @@ namespace Revkora.UI
             _shiftButton = UiFactory.Hold(_touch.transform, "ShiftUp", new Rect(0.75f, 0.17f, 0.09f, 0.13f), null, "paddle_up", (v, t) => { if (v > 0) _input.Timeline.Shift(t, true); });
             UiFactory.Hold(_touch.transform, "ShiftDown", new Rect(0.75f, 0.04f, 0.09f, 0.11f), null, "paddle_down", (v, t) => { if (v > 0) _input.Timeline.Shift(t, false); });
 
-            var startLabel = UiFactory.Button(ui, "Start", new Rect(0.62f, 0.63f, 0.2f, 0.12f), BeginCountdown, true);
+            var startLabel = UiFactory.Button(ui, "Start", new Rect(0.62f, 0.615f, 0.2f, 0.12f), BeginCountdown, true);
             startLabel.text = Strings.Get("start");
             _start = startLabel.transform.parent.gameObject;
-            var hintBox = UiFactory.Card(ui, "HintBox", new Rect(0.16f, 0.765f, 0.68f, 0.105f));
+            var hintBox = UiFactory.Card(ui, "HintBox", new Rect(0.16f, 0.745f, 0.68f, 0.105f));
             _hint = UiFactory.Text(hintBox.transform, "Hint", new Rect(0.02f, 0.06f, 0.96f, 0.88f), 30, Brand.Ice, TextAlignmentOptions.Center);
             _hint.text = Strings.Get(Application.isMobilePlatform ? "staging_touch" : "staging");
 
@@ -487,7 +506,7 @@ namespace Revkora.UI
             _tutorialText = UiFactory.Text(_tutorial.transform, "Text", new Rect(0.03f, 0.06f, 0.76f, 0.62f), 38, Brand.Ice);
             UiFactory.Button(_tutorial.transform, "Skip", new Rect(0.82f, 0.18f, 0.155f, 0.64f), SkipTutorial).text = Strings.Get("skip");
 
-            _results = UiFactory.Card(ui, "Results", new Rect(0.28f, 0.3f, 0.44f, 0.57f)).gameObject;
+            _results = UiFactory.Card(ui, "Results", new Rect(0.53f, 0.23f, 0.44f, 0.6f)).gameObject;
             var t = _results.transform;
             _resultTitle = UiFactory.Text(t, "Title", new Rect(0.06f, 0.78f, 0.88f, 0.18f), 60, Brand.Green, TextAlignmentOptions.Center, FontStyles.Bold);
             _resultText = UiFactory.Text(t, "Values", new Rect(0.07f, 0.34f, 0.86f, 0.44f), 34, Brand.Ice);

@@ -158,3 +158,6 @@ steps are ours, scaled to these cars. The official rulebook PDF could not be rea
 
 ## Cups
 `Cup` (Racing) rebuilds the whole bracket from class, player time and seed, so `CupSave` stores only those plus the round. Rivals come from the normal `Matchmaker`; later rounds only raise driver skill. `GarageService` owns entry, the setup lock, the settlement of each round and the trophies. Changing vehicle data, parts or matchmaking changes the rivals of a cup already in progress.
+
+## Race cameras
+`RaceCamera` moves along one path between the chase view and the front of the car: backwards when the strip opens or a cup round starts, forwards after a win. Pedals or START skip the opening shot, and the clock never waits for it. `Celebration` holds the confetti and the title trophy.

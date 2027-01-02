@@ -22,7 +22,7 @@ $extra = @('--es', 'rvkSmoke', '1')
 if ($Quality -ge 0) { $extra += @('--es', 'rvkQuality', "$Quality") }
 if ($SoakMinutes) { $extra += @('--es', 'rvkSoak', "$SoakMinutes") }
 & $adb shell am start -n $activity @extra | Out-Null
-$limit = (Get-Date).AddSeconds(200 + 60 * $SoakMinutes)
+$limit = (Get-Date).AddSeconds(260 + 60 * $SoakMinutes)
 if ($SoakMinutes) {
     'minute,batteryC,level,pssMB' | Set-Content "$out\device.csv"
     $begin = Get-Date

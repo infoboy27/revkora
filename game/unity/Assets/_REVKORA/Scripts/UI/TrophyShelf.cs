@@ -14,6 +14,14 @@ namespace Revkora.UI
             new Color(0.3f, 0.75f, 0.55f), new Color(0.3f, 0.55f, 0.95f), new Color(0.95f, 0.35f, 0.15f)
         };
 
+        /// <summary>A little light of its own keeps the metal readable at night, where there is not much to reflect.</summary>
+        public static void Tint(Renderer trophy, int tier)
+        {
+            var metal = Metals[Mathf.Clamp(tier, 0, Metals.Length - 1)];
+            trophy.material.SetColor("_BaseColor", metal);
+            trophy.material.SetColor("_EmissionColor", metal.linear * 0.3f);
+        }
+
         [SerializeField] private Renderer[] trophies;
 
         public void Show(List<TrophySave> won)
@@ -23,7 +31,7 @@ namespace Revkora.UI
             {
                 int k = won.Count - 1 - i;
                 trophies[i].gameObject.SetActive(k >= 0);
-                if (k >= 0) trophies[i].material.SetColor("_BaseColor", Metals[Mathf.Clamp(won[k].tier, 0, Metals.Length - 1)]);
+                if (k >= 0) Tint(trophies[i], won[k].tier);
             }
         }
     }

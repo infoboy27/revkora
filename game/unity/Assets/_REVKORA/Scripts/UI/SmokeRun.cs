@@ -271,12 +271,36 @@ namespace Revkora.UI
             strip.InputOverride = () => strip.Session.Phase == RacePhase.Running
                 ? (new DriveInput { Throttle = 1, ShiftUp = strip.Session.Simulation.EngineRpm >= 6500 }, false)
                 : (new DriveInput { Throttle = 0.28 }, true);
+            var finalDrive = strip.InputOverride;
+            strip.InputOverride = () => (new DriveInput(), false);
+            yield return new WaitForSecondsRealtime(0.6f);
+            yield return Shot("25-intro");
+            strip.InputOverride = finalDrive;
             strip.BeginCountdown();
             limit = Time.realtimeSinceStartup + 40;
             while (strip.Session.Phase != RacePhase.Finished && Time.realtimeSinceStartup < limit) yield return null;
-            yield return new WaitForSecondsRealtime(0.5f);
+            yield return new WaitForSecondsRealtime(3);
             yield return Shot("22-cup-round");
             cup &= strip.Outcome != null && (strip.Outcome.Value.playerWins ? GameSession.Garage.Data.cup.round == 1 : !GameSession.Garage.InCup);
+            // Jump to the final with the same seed, to see a title being won.
+            GameSession.Garage.LeaveCup();
+            cup &= GameSession.EnterCup(20270102);
+            GameSession.Garage.Data.cup.round = Cup.Rounds - 1;
+            GameSession.CupRequested = true;
+            yield return SceneManager.LoadSceneAsync(SceneNames.Strip);
+            yield return null;
+            strip = FindFirstObjectByType<StripController>();
+            strip.InputOverride = () => strip.Session.Phase == RacePhase.Running
+                ? (new DriveInput { Throttle = 1, ShiftUp = strip.Session.Simulation.EngineRpm >= 6500 }, false)
+                : (new DriveInput { Throttle = 0.28 }, true);
+            strip.BeginCountdown();
+            limit = Time.realtimeSinceStartup + 40;
+            while (strip.Session.Phase != RacePhase.Finished && Time.realtimeSinceStartup < limit) yield return null;
+            yield return new WaitForSecondsRealtime(3);
+            yield return Shot("26-champion");
+            cup &= GameSession.Garage.Car.trophies.Count == 1 && FindFirstObjectByType<Celebration>().TrophyShown;
+            GameSession.EnterCup(20270102);
+            GameSession.Garage.Data.cup.round = 1;
             // Screenshot only: trophies written by hand into the temporary save.
             for (int i = 0; i < 6; i++) GameSession.Garage.Car.trophies.Add(new Persistence.TrophySave { raceClass = i, tier = i, count = 1 });
             yield return SceneManager.LoadSceneAsync(SceneNames.Garage);

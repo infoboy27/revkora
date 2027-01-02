@@ -145,7 +145,10 @@ namespace Revkora.Tests.PlayMode
                 ((RectTransform)GameObject.Find(name).transform).GetWorldCorners(c);
                 return Rect.MinMaxRect(c[0].x, c[0].y, c[2].x, c[2].y);
             }
-            foreach (var other in new[] { "Dash", "Brake" }) Assert.IsFalse(Area("Tachometer").Overlaps(Area(other)), other + " under the tachometer");
+            var boxes = new[] { "Versus", "RivalLights", "Lights", "HintBox", "Start", "Tachometer", "Dash", "Brake", "Throttle", "ShiftUp", "ShiftDown" };
+            for (int i = 0; i < boxes.Length; i++)
+                for (int j = i + 1; j < boxes.Length; j++)
+                    Assert.IsFalse(Area(boxes[i]).Overlaps(Area(boxes[j])), boxes[i] + " covers " + boxes[j]);
             Assert.AreNotEqual(factory, Tire());
             var rival = GameObject.Find("Rival Anchor").GetComponentInChildren<Revkora.Vehicles.VehicleStyle>();
             Assert.IsTrue(rival.FlagShown);
@@ -171,6 +174,9 @@ namespace Revkora.Tests.PlayMode
             yield return null;
             var strip = Object.FindFirstObjectByType<StripController>();
             Assert.AreEqual(GameSession.Cup.Opponent(0).Seed, strip.Rival.Seed);
+            var view = Camera.main.transform;
+            var car = GameObject.Find("Car Anchor").transform;
+            Assert.Greater(view.position.z, car.position.z, "the strip opens on the front of the car");
             strip.InputOverride = () => strip.Session.Phase == RacePhase.Running
                 ? (new DriveInput { Throttle = 1, ShiftUp = strip.Session.Simulation.EngineRpm >= 6500 }, false) : (new DriveInput { Throttle = 0.28 }, true);
             strip.BeginCountdown();
@@ -182,12 +188,15 @@ namespace Revkora.Tests.PlayMode
             Assert.AreEqual(won, GameSession.Garage.InCup);
             if (won)
             {
+                yield return Until(() => view.position.z > car.position.z + 5, 5);
+                Assert.Greater(Object.FindFirstObjectByType<ParticleSystem>().particleCount, 0);
                 strip.Restart();
                 yield return null;
                 Assert.AreEqual(GameSession.Cup.Opponent(1).Seed, strip.Rival.Seed);
                 // Accelerating without the brake is a false start, and that ends the cup.
                 strip.InputOverride = () => (new DriveInput { Throttle = 1 }, false);
                 strip.BeginCountdown();
+                yield return Until(() => view.position.z < car.position.z - 7, 2);
                 yield return Until(() => strip.Session.Phase == RacePhase.FalseStart, 5);
                 yield return null;
             }
