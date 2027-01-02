@@ -58,6 +58,12 @@ with seeded reaction (0.25-0.50 s), launch and shift points, and no rubber-bandi
 
 The Android build reports shader warnings for URP Terrain/Lit having no supported subshader. The game uses no terrain.
 
+## Tutorial
+A player with no recorded run gets the tutorial on the first practice; the garage button repeats it. `TutorialGuide` watches a real
+session through six steps: brake, revs between 2,000 and 3,200 rpm, countdown, launch, first upshift, and shifting to the finish.
+It starts the countdown once the car is staged and freezes car and clock until the first manual upshift. Physics is unchanged.
+Tutorial runs have no rival, pay no credits and set no record. Skipping counts as seen.
+
 ## Phone performance
 Android builds contain ARMv7 and ARM64, because entry-level phones can be 32-bit only. Phones request 60 fps and start on Low with
 under 3.5 GB of RAM or four cores, otherwise on Medium; a device that averages under 48 fps steps down one level at the next
