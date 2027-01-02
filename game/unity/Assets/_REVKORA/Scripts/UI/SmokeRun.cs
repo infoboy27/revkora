@@ -52,9 +52,58 @@ namespace Revkora.UI
 #endif
         }
 
+        /// <summary>Repeats garage and race for the given minutes; one CSV row per lap shows drift in speed or memory.</summary>
+        private IEnumerator Soak(float minutes)
+        {
+            string file = Path.Combine(_dir, "soak.csv");
+            File.WriteAllText(file, "minute,avgFps,p95Ms,over25ms,frames,gpuMs,allocatedMB,reservedMB,errors\n");
+            float start = Time.realtimeSinceStartup;
+            var timing = new FrameTiming[1];
+            while (Time.realtimeSinceStartup - start < minutes * 60)
+            {
+                yield return SceneManager.LoadSceneAsync(SceneNames.Garage);
+                yield return new WaitForSecondsRealtime(6);
+                yield return SceneManager.LoadSceneAsync(SceneNames.Strip);
+                yield return null;
+                var strip = FindFirstObjectByType<StripController>();
+                strip.InputOverride = () => strip.Session.Phase == RacePhase.Running
+                    ? (new DriveInput { Throttle = 1, ShiftUp = strip.Session.Simulation.EngineRpm >= 6500 }, false)
+                    : (new DriveInput { Throttle = 0.28 }, true);
+                strip.BeginCountdown();
+                var frames = new List<float>();
+                float total = 0;
+                double gpu = 0;
+                int timed = 0;
+                float limit = Time.realtimeSinceStartup + 60;
+                while (strip != null && strip.Session.Phase != RacePhase.Finished && Time.realtimeSinceStartup < limit)
+                {
+                    frames.Add(Time.unscaledDeltaTime);
+                    total += Time.unscaledDeltaTime;
+                    FrameTimingManager.CaptureFrameTimings();
+                    if (FrameTimingManager.GetLatestTimings(1, timing) > 0) { timed++; gpu += timing[0].gpuFrameTime; }
+                    yield return null;
+                }
+                if (strip == null || strip.Session.Phase != RacePhase.Finished) _errors++;
+                frames.Sort();
+                const float mb = 1f / (1 << 20);
+                File.AppendAllText(file, string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "{0:0.0},{1:0.0},{2:0.0},{3},{4},{5:0.0},{6:0.0},{7:0.0},{8}\n", (Time.realtimeSinceStartup - start) / 60, frames.Count / total,
+                    frames[(int)(frames.Count * 0.95f)] * 1000, frames.FindAll(f => f > 0.025f).Count, frames.Count, gpu / Math.Max(1, timed),
+                    UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() * mb, UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong() * mb, _errors));
+                yield return new WaitForSecondsRealtime(2);
+            }
+            File.WriteAllText(Path.Combine(_dir, "result.txt"), $"ok={_errors == 0} soakMinutes={minutes} errors={_errors}");
+            Application.Quit(_errors == 0 ? 0 : 1);
+        }
+
         private IEnumerator Start()
         {
             Application.logMessageReceived += (m, s, t) => { if (t == LogType.Error || t == LogType.Exception || t == LogType.Assert) _errors++; };
+            if (float.TryParse(Argument("rvkSoak"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float minutes))
+            {
+                yield return Soak(minutes);
+                yield break;
+            }
             yield return new WaitForSecondsRealtime(0.8f);
             yield return Shot("1-boot");
             float limit = Time.realtimeSinceStartup + 20;

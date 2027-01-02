@@ -304,7 +304,7 @@ namespace Revkora.Tests.EditMode
         public void TutorialFollowsTheRunAndHoldsOnlyTheFirstManualShift(bool automatic)
         {
             var race = new RaceSession(_spec);
-            var guide = new TutorialGuide(6400, automatic);
+            var guide = new TutorialGuide(6400, 7000, 5, automatic);
             void Tick(double throttle, bool brake, bool up = false)
             {
                 race.Tick(new DriveInput { Throttle = throttle, ShiftUp = up }, brake);
@@ -332,6 +332,33 @@ namespace Revkora.Tests.EditMode
             Assert.AreEqual(automatic ? 0 : 1, holds);
             Assert.AreEqual(TutorialStep.Done, guide.Step);
             Assert.IsFalse(guide.Holding);
+            Assert.AreEqual(automatic ? 0 : 2, guide.GoodShifts);
+            Assert.AreEqual(guide.GoodShifts, guide.TimedShifts);
+            Assert.AreEqual(TutorialAdvice.None, guide.Advice(race.Result));
+        }
+
+        [TestCase(0.28, 0, 6500, TutorialAdvice.None)]
+        [TestCase(0.28, 60, 6500, TutorialAdvice.Reaction)]
+        [TestCase(0.05, 0, 6500, TutorialAdvice.LowRevs)]
+        [TestCase(0.9, 0, 6500, TutorialAdvice.HighRevs)]
+        [TestCase(0.28, 0, 9000, TutorialAdvice.LateShift)]
+        [TestCase(0.28, 0, 5000, TutorialAdvice.EarlyShift)]
+        public void TutorialAdviceMatchesTheMistake(double staging, int delay, double shiftRpm, TutorialAdvice expected)
+        {
+            var race = new RaceSession(_spec);
+            var guide = new TutorialGuide(6400, 7000, 5, false);
+            guide.Restart();
+            race.StartCountdown();
+            int limited = 0;
+            for (int i = 0; i < 3600 && race.Phase != RacePhase.Finished; i++)
+            {
+                bool wait = race.Phase == RacePhase.Countdown || delay-- > 0;
+                limited = race.Simulation.EngineRpm >= 6990 ? limited + 1 : 0;
+                bool up = guide.Holding || race.Simulation.EngineRpm >= shiftRpm || limited > 20;
+                race.Tick(new DriveInput { Throttle = wait ? staging : 1, ShiftUp = !wait && up && race.Simulation.SpeedMps > 6 }, wait);
+                guide.Observe(race, wait);
+            }
+            Assert.AreEqual(expected, guide.Advice(race.Result), $"launch {guide.LaunchRpm:0} early {guide.EarlyShifts} late {guide.LateShifts} good {guide.GoodShifts}");
         }
 
         [Test]

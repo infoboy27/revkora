@@ -41,7 +41,7 @@ namespace Revkora.UI
         private Image _rpmFill;
         private GameObject _start, _touch, _results, _pause, _tutorial, _revBand;
         private HoldButton _brakeButton, _throttleButton, _shiftButton;
-        private (TutorialStep step, bool holding)? _shownTutorial;
+        private (TutorialStep step, bool shift)? _shownTutorial;
         private readonly Image[] _lights = new Image[RaceSession.CountdownLights + 1];
 
         public RaceSession Session { get; private set; }
@@ -65,7 +65,7 @@ namespace Revkora.UI
             NewRun();
             BuildHud();
             if (GameSession.TutorialRequested)
-                Guide = new TutorialGuide(vehicle.redlineRpm * 0.97, GameSession.Garage.Data.automaticShift);
+                Guide = new TutorialGuide(vehicle.redlineRpm * 0.97, vehicle.limiterRpm, vehicle.gearRatios.Length, GameSession.Garage.Data.automaticShift);
             GameSession.TutorialRequested = false;
             _rivalAnchor.gameObject.SetActive(Guide == null);
             Present();
@@ -221,8 +221,10 @@ namespace Revkora.UI
 
         private void PresentTutorial()
         {
-            var now = (Guide.Step, Guide.Holding);
+            var now = (Guide.Step, Guide.ShiftNow);
             if (_shownTutorial == now) return;
+            if (Guide.ShiftNow) _audio.Synth.Beep(990);
+            _gear.color = Guide.ShiftNow ? Brand.Green : Brand.Orange;
             _shownTutorial = now;
             var step = Guide.Step;
             string key = Guide.Holding ? "tut_hold" : step switch
@@ -240,7 +242,7 @@ namespace Revkora.UI
             _revBand.SetActive(step == TutorialStep.Revs);
             _brakeButton.Highlight(step <= TutorialStep.Countdown);
             _throttleButton.Highlight(step == TutorialStep.Revs || step == TutorialStep.Launch);
-            _shiftButton.Highlight(Guide.Holding);
+            _shiftButton.Highlight(Guide.ShiftNow);
         }
 
         private void PresentAudio(DragSimulation sim)
@@ -262,6 +264,7 @@ namespace Revkora.UI
             if (Guide == null)
             {
                 _shownTutorial = null;
+                _gear.color = Brand.Orange;
                 _revBand.SetActive(false);
                 foreach (var b in new[] { _brakeButton, _throttleButton, _shiftButton }) b.Highlight(false);
             }
@@ -287,7 +290,10 @@ namespace Revkora.UI
                 // Assisted runs give no credits and set no record.
                 _resultTitle.text = Strings.Get("tut_done");
                 _resultTitle.color = Brand.Green;
-                _resultText.text = Strings.Get("tut_done_text");
+                var run = Session.Result;
+                _resultText.text = Strings.Get("tut_result", run.ReactionSeconds, run.ElapsedSeconds)
+                    + (Guide.TimedShifts > 0 ? "\n" + Strings.Get("tut_shifts", Guide.GoodShifts, Guide.TimedShifts) : "")
+                    + "\n" + Strings.Get("tut_tip_" + Guide.Advice(run));
                 _reward.text = "";
                 GameSession.Garage.Data.tutorialDone = true;
                 GameSession.Garage.Save();
