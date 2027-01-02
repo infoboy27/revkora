@@ -1,0 +1,30 @@
+{
+  "name": "Revkora.Tests.EditMode",
+  "rootNamespace": "Revkora.Tests.EditMode",
+  "references": [
+    "Revkora.Core",
+    "Revkora.Economy",
+    "Revkora.Persistence",
+    "Revkora.Tuning",
+    "Revkora.Garage",
+    "Revkora.Vehicles",
+    "Revkora.Physics",
+    "Revkora.Racing",
+    "Revkora.Blockchain",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner",
+    "Revkora.Audio",
+    "Unity.TextMeshPro"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "autoReferenced": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ]
+}

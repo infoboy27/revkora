@@ -1,0 +1,22 @@
+{
+  "name": "Revkora.UI",
+  "rootNamespace": "Revkora.UI",
+  "references": [
+    "Revkora.Core",
+    "Revkora.Economy",
+    "Revkora.Persistence",
+    "Revkora.Tuning",
+    "Revkora.Garage",
+    "Revkora.Vehicles",
+    "Revkora.Physics",
+    "Revkora.Racing",
+    "Unity.TextMeshPro",
+    "UnityEngine.UI",
+    "Unity.InputSystem",
+    "Revkora.Audio",
+    "Unity.RenderPipelines.Universal.Runtime",
+    "Unity.RenderPipelines.Core.Runtime"
+  ],
+  "noEngineReferences": false,
+  "autoReferenced": false
+}

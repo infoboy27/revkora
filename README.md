@@ -4,7 +4,7 @@
 
 Original multiplayer drag-racing game with modular fictional vehicles, skill-based racing, a persistent garage and a player economy. Target clients: Android, iOS and PC; web companion planned. Blockchain ownership is an optional, separately gated track using Canopy.
 
-**Status:** Phase 1 — design and technical discovery. This is a documentation/scaffolding repository, not a playable build. All specifications are proposals until reviewed by the team. No token, NFT, exchange, payment or production deployment exists.
+**Status:** Phase 1 — design and technical discovery. It now includes an offline technical prototype in `game/unity` with provisional geometry and balance; it is not a release. All specifications are proposals until reviewed by the team. No token, NFT, exchange, payment or production deployment exists.
 
 ## Start here
 
@@ -42,4 +42,4 @@ cd revkora
 git lfs install
 ```
 
-There is no build command yet. Do not commit credentials, wallet keys, paid/licensed assets without permission, or generated build caches. Review the license of every asset. The repository is public; use private company channels for confidential business/legal discussions. No open-source license is granted by this scaffold; ownership and licensing must be agreed by contributors before release.
+Windows setup, test and build commands are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Do not commit credentials, wallet keys, paid/licensed assets without permission, or generated build caches. Review the license of every asset. The repository is public; use private company channels for confidential business/legal discussions. No open-source license is granted by this scaffold; ownership and licensing must be agreed by contributors before release.

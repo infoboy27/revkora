@@ -1,0 +1,11 @@
+{
+  "name": "Revkora.Vehicles",
+  "rootNamespace": "Revkora.Vehicles",
+  "references": [
+    "Revkora.Physics",
+    "Revkora.Tuning",
+    "Unity.TextMeshPro"
+  ],
+  "noEngineReferences": false,
+  "autoReferenced": false
+}

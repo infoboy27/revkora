@@ -1,0 +1,7 @@
+{
+  "name": "Revkora.Core",
+  "rootNamespace": "Revkora.Core",
+  "references": [],
+  "noEngineReferences": false,
+  "autoReferenced": false
+}

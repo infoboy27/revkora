@@ -1,0 +1,11 @@
+{
+  "name": "Revkora.Garage",
+  "rootNamespace": "Revkora.Garage",
+  "references": [
+    "Revkora.Economy",
+    "Revkora.Persistence",
+    "Revkora.Tuning"
+  ],
+  "noEngineReferences": false,
+  "autoReferenced": false
+}

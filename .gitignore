@@ -6,10 +6,14 @@
 **/[Uu]ser[Ss]ettings/
 **/[Bb]uild/
 **/[Bb]uilds/
+**/.utmp/
 **/.vs/
 *.csproj
 *.sln
 *.unitypackage
+# Python
+__pycache__/
+*.pyc
 # Backend and web
 node_modules/
 dist/
