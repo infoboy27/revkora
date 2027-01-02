@@ -6,6 +6,12 @@ function Check($Name, [scriptblock]$Probe, [bool]$Required = $true) {
     catch { if ($Required) { $script:failed = $true }; "{0,-16} {1} {2}" -f $Name, ($Required ? 'MISSING ' : 'optional'), $_.Exception.Message }
 }
 Check 'Unity' { Find-Unity }
+# A damaged disk once produced an install that reported OK but crashed on start.
+Check 'Unity signature' { $s = (Get-AuthenticodeSignature (Find-Unity)).Status; if ($s -ne 'Valid') { throw "signature is $s; reinstall" }; $s }
+Check 'Disk errors' {
+    $n = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'disk'; Id = 7; StartTime = (Get-Date).AddDays(-30) } -ErrorAction Ignore)
+    if ($n.Count) { throw "$($n.Count) bad-block events in 30 days; latest: $($n[0].Message)" }; 'none in 30 days'
+} $false
 foreach ($m in 'AndroidPlayer', 'iOSSupport', 'WindowsStandaloneSupport') {
     Check $m { $p = Join-Path (Split-Path (Find-Unity)) "Data\PlaybackEngines\$m"; if (Test-Path $p) { $p } } ($m -ne 'iOSSupport')
 }

@@ -6,7 +6,7 @@ $Artifacts = Join-Path $RepoRoot 'game\unity\Logs'
 $Toolchain = Get-Content "$RepoRoot\tools\toolchain.json" -Raw | ConvertFrom-Json
 
 function Find-Unity {
-    $roots = @($env:REVKORA_UNITY_ROOT, 'I:\Unity\Editors', "$env:ProgramFiles\Unity\Hub\Editor") | Where-Object { $_ }
+    $roots = @($env:REVKORA_UNITY_ROOT, 'C:\Unity\Editors', "$env:ProgramFiles\Unity\Hub\Editor") | Where-Object { $_ }
     foreach ($r in $roots) {
         $exe = Join-Path $r "$($Toolchain.unity)\Editor\Unity.exe"
         if (Test-Path $exe) { return $exe }
@@ -24,10 +24,12 @@ function Find-Blender {
 function Invoke-Unity([string]$Name, [string[]]$Arguments, [int]$TimeoutMinutes = 30, [string]$ProjectPath = $Project) {
     New-Item -ItemType Directory -Force $Artifacts | Out-Null
     $log = Join-Path $Artifacts "$Name.log"
+    if (Test-Path $log) { Remove-Item $log }
     $all = @('-batchmode', '-projectPath', "`"$ProjectPath`"", '-logFile', "`"$log`"") + $Arguments
     $p = Start-Process (Find-Unity) -ArgumentList $all -PassThru -WindowStyle Hidden
     $null = $p.Handle
     if (-not $p.WaitForExit($TimeoutMinutes * 60000)) { $p.Kill($true); throw "Unity '$Name' timed out. Log: $log" }
+    if (-not (Test-Path $log)) { throw "Unity exited with $($p.ExitCode) before writing a log. Check 'unity terms status', the license, and that the project is not already open." }
     if ($p.ExitCode -ne 0) {
         Select-String -Path $log -Pattern 'error CS\d+|Exception:|BuildFailedException|Error building' | Select-Object -First 15 | ForEach-Object { Write-Host $_.Line }
     }
