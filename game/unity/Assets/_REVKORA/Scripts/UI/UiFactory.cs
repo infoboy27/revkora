@@ -54,7 +54,21 @@ namespace Revkora.UI
 
         private static Sprite Art(string name) => Resources.Load<Sprite>("UI/" + name);
 
-        /// <summary>Applies artwork from tools/blender/build_controls.py; stretchable shapes keep their corners.</summary>
+        /// <summary>The three weights of Inter in use. Real weights instead of TextMeshPro's artificial bold.</summary>
+        public enum Weight { Regular, SemiBold, Bold }
+
+        private static readonly TMP_FontAsset[] Fonts = new TMP_FontAsset[3];
+
+        public static TMP_FontAsset Font(Weight weight)
+        {
+            int i = (int)weight;
+            return Fonts[i] != null ? Fonts[i] : Fonts[i] = Resources.Load<TMP_FontAsset>($"Fonts/Inter-{weight} SDF");
+        }
+
+        /// <summary>Equal-width digits, so running numbers do not shake.</summary>
+        public static string Digits(string number) => "<mspace=0.64em>" + number.Replace(".", "</mspace>.<mspace=0.64em>") + "</mspace>";
+
+        /// <summary>Applies artwork from tools/art/build_ui.py and tools/blender/build_controls.py; stretchable shapes keep their corners.</summary>
         public static Image Skin(Image image, string sprite)
         {
             image.sprite = Art(sprite);
@@ -65,18 +79,16 @@ namespace Revkora.UI
         /// <summary>Panel with rounded corners and a thin light edge.</summary>
         public static Image Card(Transform parent, string name, Rect r)
         {
-            var fill = Brand.Carbon;
-            fill.a = 0.94f;
-            var card = Skin(Panel(parent, name, r, fill), "card");
-            Frame(card, 0.16f);
+            var card = Skin(Panel(parent, name, r, Brand.Carbon), "card");
+            Frame(card, 0.2f, "card_frame");
             return card;
         }
 
-        private static void Frame(Image image, float alpha)
+        private static void Frame(Image image, float alpha, string art = "frame")
         {
             var c = Brand.Ice;
             c.a = alpha;
-            Skin(Panel(image.transform, "Frame", new Rect(0, 0, 1, 1), c), "frame");
+            Skin(Panel(image.transform, "Frame", new Rect(0, 0, 1, 1), c), art);
         }
 
         public static TextMeshProUGUI Text(Transform parent, string name, Rect r, float size, Color color,
@@ -88,23 +100,29 @@ namespace Revkora.UI
             t.enableAutoSizing = true;
             t.color = color;
             t.alignment = align;
-            t.fontStyle = style;
+            bool bold = (style & FontStyles.Bold) != 0;
+            t.font = Font(bold ? Weight.Bold : Weight.Regular);
+            t.fontStyle = style & ~FontStyles.Bold;
             t.raycastTarget = false;
             return t;
         }
+
+        private const float EdgeAlpha = 0.25f;
 
         /// <summary>Primary buttons use Carbon on Orange, per the brand contrast rule.</summary>
         public static TextMeshProUGUI Button(Transform parent, string name, Rect r, UnityAction onClick, bool primary = false)
         {
             var image = Panel(parent, name, r, primary ? Brand.Orange : Brand.Asphalt);
             Skin(image, "button");
-            if (!primary) Frame(image, 0.22f);
+            if (!primary) Frame(image, EdgeAlpha);
             image.raycastTarget = true;
             var button = image.gameObject.AddComponent<Button>();
             button.targetGraphic = image;
             button.onClick.AddListener(onClick);
-            return Text(image.transform, "Label", new Rect(0.06f, 0.08f, 0.88f, 0.84f), primary ? 40 : 30,
-                primary ? Brand.Carbon : Brand.Ice, TextAlignmentOptions.Center, primary ? FontStyles.Bold : FontStyles.Normal);
+            var label = Text(image.transform, "Label", new Rect(0.06f, 0.08f, 0.88f, 0.84f), primary ? 38 : 28,
+                primary ? Brand.Carbon : Brand.Ice, TextAlignmentOptions.Center);
+            label.font = Font(primary ? Weight.Bold : Weight.SemiBold);
+            return label;
         }
 
         /// <summary>One-line text field; on phones it opens the system keyboard.</summary>
@@ -133,12 +151,14 @@ namespace Revkora.UI
             return field;
         }
 
-        /// <summary>A chosen option is filled, so it reads at a glance and not only by text colour.</summary>
+        /// <summary>A chosen option gets a full orange outline and orange text; the filled style is kept for the main action.</summary>
         public static void Select(TextMeshProUGUI label, bool on)
         {
-            label.transform.parent.GetComponent<Image>().color = on ? Brand.Orange : Brand.Asphalt;
-            label.color = on ? Brand.Carbon : Brand.Ice;
-            label.fontStyle = on ? FontStyles.Bold : FontStyles.Normal;
+            var edge = on ? Brand.Orange : Brand.Ice;
+            edge.a = on ? 1 : EdgeAlpha;
+            label.transform.parent.Find("Frame").GetComponent<Image>().color = edge;
+            label.color = on ? Brand.Orange : Brand.Ice;
+            label.font = Font(on ? Weight.Bold : Weight.SemiBold);
         }
 
         public static HoldButton Hold(Transform parent, string name, Rect r, string label,

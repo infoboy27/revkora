@@ -18,6 +18,7 @@ namespace Revkora.UI
         public static void Tint(Renderer trophy, int tier)
         {
             var metal = Metals[Mathf.Clamp(tier, 0, Metals.Length - 1)];
+            // ProjectSetup keeps the metal in the first slot.
             trophy.material.SetColor("_BaseColor", metal);
             trophy.material.SetColor("_EmissionColor", metal.linear * 0.3f);
         }

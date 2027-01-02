@@ -78,6 +78,19 @@ namespace Revkora.Tests.EditMode
         }
 
         [Test]
+        public void InterHasEveryCharacterOfBothLanguages()
+        {
+            foreach (var weight in new[] { "Regular", "SemiBold", "Bold" })
+            {
+                var font = Resources.Load<TMPro.TMP_FontAsset>($"Fonts/Inter-{weight} SDF");
+                Assert.NotNull(font, weight);
+                foreach (var entry in Strings.All)
+                    foreach (char c in entry.Value.en + entry.Value.es)
+                        if (c != '\n') Assert.IsTrue(font.HasCharacter(c), $"{weight} lacks '{c}' of {entry.Key}");
+            }
+        }
+
+        [Test]
         public void CupLocksTheSetupAndPaysOneTrophyToTheCar()
         {
             var g = Open();

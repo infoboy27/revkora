@@ -49,8 +49,8 @@ namespace Revkora.UI
         private string _runId;
         private RacePhase _shownPhase = (RacePhase)(-1);
 
-        private GameObject _back, _dash;
-        private TextMeshProUGUI _speed, _gear, _rpm, _timer, _message, _hint, _torque, _resultText, _resultTitle, _reward, _pauseLabel, _again, _target, _versus, _tutorialStep, _tutorialText;
+        private GameObject _back, _dash, _stats;
+        private TextMeshProUGUI _speed, _gear, _rpm, _timer, _message, _hint, _torque, _resultText, _resultTitle, _statTime, _statReaction, _statSpeed, _margin, _reward, _pauseLabel, _again, _target, _versus, _tutorialStep, _tutorialText;
         private Tachometer _tachometer;
         private RawImage _rivalFlag;
         private GameObject _start, _touch, _results, _pause, _tutorial, _rivalLights;
@@ -268,13 +268,13 @@ namespace Revkora.UI
             tree.Show(0, _rival.Session);
             tree.Show(1, Session);
 
-            _speed.text = $"{sim.SpeedMps * Units.MpsToKmh:0}<size=40%> km/h</size>";
+            _speed.text = $"{UiFactory.Digits((sim.SpeedMps * Units.MpsToKmh).ToString("0"))}<size=40%> km/h</size>";
             _gear.text = sim.Gear.ToString();
             _rpm.text = $"{sim.EngineRpm:0} rpm";
             _tachometer.Show((float)sim.EngineRpm);
             _torque.text = sim.WheelSpin ? Strings.Get("spin") : $"{sim.EngineTorqueNm:0} N·m";
             _torque.color = sim.WheelSpin ? Brand.Red : Brand.Ice;
-            _timer.text = Session.ElapsedSeconds.ToString("0.000");
+            _timer.text = UiFactory.Digits(Session.ElapsedSeconds.ToString("0.000"));
             ShowLights(0, _rival.Session);
             ShowLights(1, Session);
 
@@ -369,6 +369,7 @@ namespace Revkora.UI
             _dash.SetActive(!ended);
             _tachometer.gameObject.SetActive(!ended);
             _results.SetActive(ended);
+            ShowStats(Guide == null && _shownPhase == RacePhase.Finished);
             if (_shownPhase == RacePhase.Staging || ended) _message.text = "";
             if (_shownPhase == RacePhase.Running) _audio.Synth.Beep(1320);
             if (_shownPhase == RacePhase.FalseStart)
@@ -411,16 +412,22 @@ namespace Revkora.UI
             bool best = GameSession.Garage.RecordRun(_runId, r.ElapsedSeconds, won, winReward);
             _resultTitle.text = Strings.Get(won ? "win" : "lose");
             _resultTitle.color = won ? Brand.Green : Brand.Red;
-            _resultText.text = Strings.Get("result", Strings.Time(r.ElapsedSeconds), r.ReactionSeconds.ToString("0.000") + " s", r.TrapSpeedMps * Units.MpsToKmh)
-                + (_playerTarget > 0 ? "     " + _target.text : "")
-                + "\n" + (RivalResult == null ? Strings.Get("rival_foul") : Strings.Get("rival", Strings.Time(RivalResult.ElapsedSeconds), RivalResult.ReactionSeconds.ToString("0.000")))
-                + $"\n<color=#F97316>{Strings.Get("reason_" + Outcome.Value.reason)}</color>";
+            _statTime.text = Strings.Get("stat_time", r.ElapsedSeconds);
+            _statReaction.text = Strings.Get("stat_reaction", r.ReactionSeconds);
+            _statSpeed.text = Strings.Get("stat_speed", r.TrapSpeedMps * Units.MpsToKmh);
+            double margin = RivalResult == null ? 0 : _rivalDelay + RivalResult.ReactionSeconds + RivalResult.ElapsedSeconds - _playerDelay - r.ReactionSeconds - r.ElapsedSeconds;
+            bool atLine = Outcome.Value.reason == RoundReason.FinishLine;
+            _margin.text = atLine ? Strings.Get(won ? "margin_win" : "margin_lose", Math.Abs(margin)) : Strings.Get("reason_" + Outcome.Value.reason);
+            _margin.color = won ? Brand.Green : Brand.Red;
+            _resultText.text = (RivalResult == null ? Strings.Get("rival_foul") : Strings.Get("rival", Strings.Time(RivalResult.ElapsedSeconds), RivalResult.ReactionSeconds.ToString("0.000")))
+                + (_playerTarget > 0 ? "\n" + _target.text : "");
             _reward.text = owned ? Strings.Get("reward", won ? winReward : GarageService.ValidRunReward) + (best ? "   " + Strings.Get("record") : "")
                 : Strings.Get("test_result");
             bool champion = SettleCup(won);
             if (!won) return;
             _view.Celebrate();
-            celebration.Play(carAnchor.position, champion ? _tier : -1);
+            celebration.Play(carAnchor.position, champion ? _tier : -1, champion
+                ? $"{vehicle.displayName}\n{Strings.Get("cup_plaque", Strings.Get("class_" + _class), Strings.Get("tier_" + _tier))}\n{DateTime.Now:yyyy-MM-dd}" : "");
             _audio.Synth.Beep(champion ? 1760 : 1320);
         }
 
@@ -445,6 +452,13 @@ namespace Revkora.UI
             _again.text = g.InCup ? Strings.Get("round_" + g.Data.cup.round) : Strings.Get("back");
             _back.SetActive(g.InCup);
             return champion;
+        }
+
+        /// <summary>Large numbers for a finished race; other endings only need text.</summary>
+        private void ShowStats(bool on)
+        {
+            _stats.SetActive(on);
+            _resultText.rectTransform.anchorMax = new Vector2(_resultText.rectTransform.anchorMax.x, on ? 0.47f : 0.8f);
         }
 
         private void Decide()
@@ -508,9 +522,14 @@ namespace Revkora.UI
 
             _results = UiFactory.Card(ui, "Results", new Rect(0.53f, 0.23f, 0.44f, 0.6f)).gameObject;
             var t = _results.transform;
-            _resultTitle = UiFactory.Text(t, "Title", new Rect(0.06f, 0.78f, 0.88f, 0.18f), 60, Brand.Green, TextAlignmentOptions.Center, FontStyles.Bold);
-            _resultText = UiFactory.Text(t, "Values", new Rect(0.07f, 0.34f, 0.86f, 0.44f), 34, Brand.Ice);
-            _reward = UiFactory.Text(t, "Reward", new Rect(0.07f, 0.25f, 0.86f, 0.09f), 34, Brand.Orange);
+            _stats = UiFactory.Child(t, "Stats", new Rect(0.07f, 0.48f, 0.86f, 0.34f)).gameObject;
+            _statTime = UiFactory.Text(_stats.transform, "Time", new Rect(0, 0.3f, 0.56f, 0.7f), 92, Brand.Ice, style: FontStyles.Bold);
+            _statReaction = UiFactory.Text(_stats.transform, "Reaction", new Rect(0.6f, 0.66f, 0.4f, 0.34f), 32, Brand.Ice, style: FontStyles.Bold);
+            _statSpeed = UiFactory.Text(_stats.transform, "TrapSpeed", new Rect(0.6f, 0.3f, 0.4f, 0.34f), 32, Brand.Ice, style: FontStyles.Bold);
+            _margin = UiFactory.Text(_stats.transform, "Margin", new Rect(0, 0.02f, 1, 0.24f), 34, Brand.Green, style: FontStyles.Bold);
+            _resultTitle = UiFactory.Text(t, "Title", new Rect(0.06f, 0.83f, 0.88f, 0.14f), 54, Brand.Green, TextAlignmentOptions.Center, FontStyles.Bold);
+            _resultText = UiFactory.Text(t, "Values", new Rect(0.07f, 0.34f, 0.86f, 0.13f), 28, Brand.Ice);
+            _reward = UiFactory.Text(t, "Reward", new Rect(0.07f, 0.262f, 0.86f, 0.085f), 34, Brand.Orange, style: FontStyles.Bold);
             _again = UiFactory.Button(t, "Again", new Rect(0.06f, 0.06f, 0.5f, 0.18f), Restart, true);
             var back = UiFactory.Button(t, "Back", new Rect(0.6f, 0.06f, 0.34f, 0.18f), () => SceneManager.LoadScene(SceneNames.Garage));
             back.text = Strings.Get("back");

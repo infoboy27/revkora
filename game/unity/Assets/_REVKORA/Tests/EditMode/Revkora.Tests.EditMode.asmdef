@@ -13,7 +13,8 @@
     "Revkora.Blockchain",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner",
-    "Revkora.Audio"
+    "Revkora.Audio",
+    "Unity.TextMeshPro"
   ],
   "includePlatforms": [
     "Editor"

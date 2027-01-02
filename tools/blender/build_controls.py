@@ -138,12 +138,6 @@ def edge(x, y, n, r):
     return r - np.hypot(qx, qy)                             # pixels inside the outline
 
 
-N, R = 96, 22
-sprite("button", N, lambda x, y: (np.clip(.80 + .20 * y / N, 0, 1) * np.where(edge(x, y, N, R) < 2.5, .78, 1), np.clip(edge(x, y, N, R), 0, 1)))
-sprite("card", N, lambda x, y: (np.ones_like(x), np.clip(edge(x, y, N, R), 0, 1)))
-sprite("frame", N, lambda x, y: (np.ones_like(x), np.clip(edge(x, y, N, R), 0, 1) * np.clip(3 - edge(x, y, N, R), 0, 1)))
-
-
 def lamp(x, y):
     d = np.hypot(x - 64, y - 64) / 60
     hot = np.exp(-((x - 52) ** 2 + (y - 80) ** 2) / 420)

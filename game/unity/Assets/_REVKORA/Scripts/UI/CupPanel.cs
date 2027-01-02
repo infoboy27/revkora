@@ -11,21 +11,20 @@ namespace Revkora.UI
     /// <summary>Cup entry, bracket and the trophies of the selected car.</summary>
     public sealed class CupPanel : MonoBehaviour
     {
-        private static readonly float[] ColumnX = { 0.02f, 0.275f, 0.53f };
-        private const float ColumnWidth = 0.235f, Top = 0.79f, Step = 0.0975f;
+        private static readonly float[] ColumnX = { 0.02f, 0.28f, 0.54f };
+        private const float ColumnWidth = 0.22f, Top = 0.79f, Step = 0.0975f;
 
         private Action _race;
         private readonly TextMeshProUGUI[][] _names = new TextMeshProUGUI[Cup.Rounds][];
         private TextMeshProUGUI _title, _back, _info, _trophies, _action, _leave;
         private readonly TextMeshProUGUI[] _rounds = new TextMeshProUGUI[Cup.Rounds];
         private GameObject _bracket;
+        /// <summary>One connector per driver: out of the box, along the pair and into the next round.</summary>
+        private readonly Image[][][] _lines = new Image[Cup.Rounds - 1][][];
 
         public static CupPanel Create(Transform ui, Action race, Action close)
         {
             var card = UiFactory.Card(ui, "Cup", new Rect(0.03f, 0.04f, 0.94f, 0.82f));
-            // The bracket is dense; a darker sheet keeps it readable over the workshop.
-            var sheet = UiFactory.Panel(card.transform, "Sheet", new Rect(0, 0, 1, 1), new Color(Brand.Carbon.r, Brand.Carbon.g, Brand.Carbon.b, 0.7f));
-            UiFactory.Skin(sheet, "button");
             var panel = card.gameObject.AddComponent<CupPanel>();
             panel._race = race;
             panel.Build(close);
@@ -46,17 +45,41 @@ namespace Revkora.UI
                 _names[r] = new TextMeshProUGUI[count];
                 for (int i = 0; i < count; i++)
                 {
-                    float centre = Top - ((i + 0.5f) * (1 << r) - 0.5f) * Step;
-                    // Pairs sit closer together, so each race reads as one group.
-                    if (r == 0) centre += i % 2 == 0 ? -0.006f : 0.006f;
+                    float centre = Centre(r, i);
                     var box = UiFactory.Skin(UiFactory.Panel(_bracket.transform, $"Slot{r}_{i}", new Rect(ColumnX[r], centre - 0.0415f, ColumnWidth, 0.083f), Brand.Asphalt), "button");
                     _names[r][i] = UiFactory.Text(box.transform, "Name", new Rect(0.06f, 0.06f, 0.9f, 0.88f), 25, Brand.Ice);
                 }
+            }
+            for (int r = 0; r < _lines.Length; r++)
+            {
+                _lines[r] = new Image[Cup.Drivers >> r][];
+                for (int i = 0; i < _lines[r].Length; i++) _lines[r][i] = Connector(r, i);
             }
             _info = UiFactory.Text(t, "Info", new Rect(0.785f, 0.53f, 0.2f, 0.35f), 27, Brand.Ice, TextAlignmentOptions.TopLeft);
             _trophies = UiFactory.Text(t, "Trophies", new Rect(0.785f, 0.27f, 0.2f, 0.25f), 25, Brand.Orange, TextAlignmentOptions.TopLeft);
             _action = UiFactory.Button(t, "CupRace", new Rect(0.785f, 0.13f, 0.195f, 0.13f), Act, true);
             _leave = UiFactory.Button(t, "LeaveCup", new Rect(0.785f, 0.03f, 0.195f, 0.08f), Leave);
+        }
+
+        private static float Centre(int round, int i)
+        {
+            float centre = Top - ((i + 0.5f) * (1 << round) - 0.5f) * Step;
+            // Pairs sit closer together, so each race reads as one group.
+            return round > 0 ? centre : centre + (i % 2 == 0 ? -0.006f : 0.006f);
+        }
+
+        private Image[] Connector(int round, int i)
+        {
+            float x0 = ColumnX[round] + ColumnWidth, x1 = ColumnX[round + 1], middle = (x0 + x1) / 2, from = Centre(round, i), to = Centre(round + 1, i / 2);
+            Image Line(float xa, float ya, float xb, float yb)
+            {
+                var line = UiFactory.Panel(_bracket.transform, $"Line{round}_{i}", Rect.MinMaxRect(Mathf.Min(xa, xb), Mathf.Min(ya, yb), Mathf.Max(xa, xb), Mathf.Max(ya, yb)), Brand.Ice);
+                line.rectTransform.offsetMin = -Vector2.one;
+                line.rectTransform.offsetMax = Vector2.one;
+                line.transform.SetAsFirstSibling();
+                return line;
+            }
+            return new[] { Line(x0, from, middle, from), Line(middle, from, middle, to), Line(middle, to, x1, to) };
         }
 
         private void Act()
@@ -117,6 +140,16 @@ namespace Revkora.UI
                     var box = label.transform.parent.GetComponent<Image>();
                     box.color = slot == 0 ? Brand.Orange : Brand.Asphalt;
                     label.color = slot == 0 ? Brand.Carbon : new Color(Brand.Ice.r, Brand.Ice.g, Brand.Ice.b, label.alpha);
+                    if (r == _lines.Length) continue;
+                    bool won = r < round && !lost;
+                    var colour = won && slot == 0 ? Brand.Orange : Brand.Ice;
+                    colour.a = won ? 1 : 0.25f;
+                    foreach (var line in _lines[r][i])
+                    {
+                        line.color = colour;
+                        // The way of a winner stays above the lines of the drivers it beat.
+                        if (won) line.transform.SetSiblingIndex(_bracket.transform.childCount - 1);
+                    }
                 }
             }
         }

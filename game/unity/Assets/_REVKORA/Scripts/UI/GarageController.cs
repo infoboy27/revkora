@@ -74,9 +74,9 @@ namespace Revkora.UI
             _upgrades = UiFactory.Button(panel, "OpenUpgrades", new Rect(0.05f, 0.415f, 0.44f, 0.09f), () => ShowUpgrades(true));
             _openStyle = UiFactory.Button(panel, "OpenStyle", new Rect(0.51f, 0.415f, 0.44f, 0.09f), () => ShowStyle(true));
             _openStyle.color = Brand.Orange;
-            _openStyle.fontStyle = FontStyles.Bold;
+            _openStyle.font = UiFactory.Font(UiFactory.Weight.Bold);
             _upgrades.color = Brand.Orange;
-            _upgrades.fontStyle = FontStyles.Bold;
+            _upgrades.font = UiFactory.Font(UiFactory.Weight.Bold);
             _shift = UiFactory.Button(panel, "Shift", new Rect(0.05f, 0.31f, 0.9f, 0.085f), ToggleShift);
             _language = UiFactory.Button(panel, "Language", new Rect(0.05f, 0.21f, 0.27f, 0.085f), ToggleLanguage);
             _volume = UiFactory.Button(panel, "Volume", new Rect(0.335f, 0.21f, 0.33f, 0.085f), CycleVolume);
@@ -85,7 +85,7 @@ namespace Revkora.UI
             _tutorial = UiFactory.Button(panel, "Tutorial", new Rect(0.68f, 0.21f, 0.27f, 0.085f), () => OpenStrip(true));
             _cup = UiFactory.Button(panel, "OpenCup", new Rect(0.57f, 0.03f, 0.38f, 0.155f), () => ShowCup(true));
             _cup.color = Brand.Orange;
-            _cup.fontStyle = FontStyles.Bold;
+            _cup.font = UiFactory.Font(UiFactory.Weight.Bold);
             Upgrades = UpgradePanel.Create(ui, dyno, Refresh, () => ShowUpgrades(false));
             Style = StylePanel.Create(ui, Refresh, () => ShowStyle(false));
             Cups = CupPanel.Create(ui, RaceCup, () => ShowCup(false));

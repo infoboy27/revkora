@@ -347,7 +347,7 @@ namespace Revkora.Editor
                 text.enableAutoSizing = true;
                 text.fontSizeMin = 0.1f;
                 text.fontSizeMax = 1.6f;
-                text.fontStyle = FontStyles.Bold;
+                text.font = Inter(UiFactory.Weight.Bold);
                 text.alignment = TextAlignmentOptions.Center;
                 text.textWrappingMode = TextWrappingModes.NoWrap;
                 text.color = Brand.Carbon;
@@ -663,9 +663,31 @@ namespace Revkora.Editor
             EditorSceneManager.SaveScene(scene, ScenePath(SceneNames.Boot));
         }
 
-        /// <summary>Sprites from tools/blender/build_controls.py; square shapes stretch around their corners.</summary>
+        /// <summary>Static distance-field font made once from the Inter files, so the builds carry only the characters in use.</summary>
+        private static TMP_FontAsset Inter(UiFactory.Weight weight)
+        {
+            string path = Root + $"Art/Fonts/Resources/Fonts/Inter-{weight} SDF.asset";
+            var asset = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(path);
+            if (asset != null) return asset;
+            var source = AssetDatabase.LoadAssetAtPath<Font>(Root + $"Art/Fonts/Inter-{weight}.ttf");
+            asset = TMP_FontAsset.CreateFontAsset(source, 60, 6, UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA, 1024, 1024, AtlasPopulationMode.Dynamic, false);
+            var characters = string.Concat(Enumerable.Range(32, 95).Concat(Enumerable.Range(161, 95)).Where(c => c != 173).Select(c => (char)c)) + "–—‘’“”•…→■";
+            if (!asset.TryAddCharacters(characters, out string missing)) Debug.LogWarning($"Inter {weight} lacks: {missing}");
+            asset.name = $"Inter-{weight} SDF";
+            asset.atlasTexture.name = asset.name + " Atlas";
+            asset.material.name = asset.name + " Material";
+            asset.atlasPopulationMode = AtlasPopulationMode.Static;
+            AssetDatabase.CreateAsset(asset, path);
+            AssetDatabase.AddObjectToAsset(asset.atlasTexture, asset);
+            AssetDatabase.AddObjectToAsset(asset.material, asset);
+            AssetDatabase.SaveAssets();
+            return asset;
+        }
+
+        /// <summary>Sprites from tools/blender/build_controls.py and tools/art/build_ui.py; square shapes stretch around their corners.</summary>
         private static void ImportControls()
         {
+            foreach (UiFactory.Weight weight in System.Enum.GetValues(typeof(UiFactory.Weight))) Inter(weight);
             foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { Root + "Art/UI/Resources/UI" }))
             {
                 var path = AssetDatabase.GUIDToAssetPath(guid);
@@ -674,8 +696,10 @@ namespace Revkora.Editor
                 importer.spriteImportMode = SpriteImportMode.Single;
                 importer.alphaIsTransparency = importer.mipmapEnabled = true;
                 importer.textureCompression = TextureImporterCompression.Uncompressed;
-                bool stretches = new[] { "button", "card", "frame" }.Contains(Path.GetFileNameWithoutExtension(path));
+                bool stretches = new[] { "button", "card", "frame", "card_frame" }.Contains(Path.GetFileNameWithoutExtension(path));
                 importer.spriteBorder = stretches ? Vector4.one * 26 : Vector4.zero;
+                // Flat shapes are drawn at twice their size on the 1080-line canvas.
+                importer.spritePixelsPerUnit = stretches ? 200 : 100;
                 importer.SaveAndReimport();
             }
         }
@@ -724,46 +748,31 @@ namespace Revkora.Editor
             return quad.GetComponent<Renderer>();
         }
 
-        /// <summary>Six cups on a wall shelf, left of the flag. One lathed mesh, tinted per category at run time.</summary>
+        /// <summary>Trophy from tools/blender/build_trophy.py, standing on its base and facing +Z, with the tinted metal in the first slot.</summary>
+        private static MeshRenderer NewTrophy(string name, Transform parent)
+        {
+            const string model = Root + "Art/Garage/rvk_trophy.fbx";
+            var importer = (ModelImporter)AssetImporter.GetAtPath(model);
+            importer.importAnimation = importer.importCameras = importer.importLights = false;
+            importer.animationType = ModelImporterAnimationType.None;
+            CarMaterial(importer, Root + "Art/Garage/", "rvk_trophy_metal", "#FFB833", 0.6f, 0.8f, 0.3f);
+            CarMaterial(importer, Root + "Art/Garage/", "rvk_trophy_accent", "#D6E4EF", 0.2f, 0.75f, 0.35f);
+            CarMaterial(importer, Root + "Art/Garage/", "rvk_trophy_base", "#1A1F27", 0.2f, 0.8f);
+            importer.SaveAndReimport();
+            var source = AssetDatabase.LoadAssetAtPath<GameObject>(model).GetComponentInChildren<MeshRenderer>();
+            if (!source.sharedMaterials[0].name.EndsWith("metal")) throw new BuildFailedException("The trophy metal must be the first material");
+            var go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+            go.transform.SetParent(parent, false);
+            go.GetComponent<MeshFilter>().sharedMesh = source.GetComponent<MeshFilter>().sharedMesh;
+            var renderer = go.GetComponent<MeshRenderer>();
+            renderer.sharedMaterials = source.sharedMaterials;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            return renderer;
+        }
+
+        /// <summary>Six trophies on a wall shelf, left of the flag, tinted per category at run time.</summary>
         private static TrophyShelf BuildTrophyShelf()
         {
-            var cup = LoadOrCreate(Root + "Art/Garage/rvk_trophy.asset", () => new Mesh());
-            // Radius and height from foot to rim, then back down inside the bowl.
-            var profile = new[] { (0.10f, 0f), (0.10f, 0.07f), (0.07f, 0.08f), (0.025f, 0.12f), (0.02f, 0.2f), (0.05f, 0.23f), (0.11f, 0.29f), (0.135f, 0.38f), (0.14f, 0.48f), (0.125f, 0.48f), (0.1f, 0.34f), (0f, 0.28f) };
-            const int sides = 32;
-            var v = new List<Vector3>();
-            var tris = new List<int>();
-            for (int i = 0; i + 1 < profile.Length; i++)
-                for (int s = 0; s < sides; s++)
-                {
-                    Vector3 At((float r, float y) p, int k) => new Vector3(Mathf.Cos(k * Mathf.PI * 2 / sides) * p.r, p.y, Mathf.Sin(k * Mathf.PI * 2 / sides) * p.r);
-                    int n = v.Count;
-                    v.AddRange(new[] { At(profile[i], s), At(profile[i + 1], s), At(profile[i + 1], s + 1), At(profile[i], s + 1) });
-                    tris.AddRange(new[] { n, n + 1, n + 2, n, n + 2, n + 3 });
-                }
-            cup.Clear();
-            cup.SetVertices(v);
-            cup.SetTriangles(tris, 0);
-            cup.RecalculateNormals();
-            // Smooth around the cup, sharp between the steps of the profile.
-            var flat = cup.normals;
-            var n0 = cup.normals;
-            for (int i = 0; i < n0.Length; i++)
-            {
-                int ring = i / (sides * 4) * sides * 4, side = (i - ring) / 4, corner = i % 4;
-                int other = ring + (side + (corner < 2 ? sides - 1 : 1)) % sides * 4;
-                n0[i] = (n0[i] + flat[other]).normalized;
-            }
-            cup.normals = n0;
-            cup.RecalculateBounds();
-            EditorUtility.SetDirty(cup);
-            var metal = LoadOrCreate(Root + "Art/Garage/M_Trophy.mat", () => new Material(Shader.Find("Universal Render Pipeline/Lit")));
-            metal.EnableKeyword("_EMISSION");
-            metal.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
-            metal.SetColor("_EmissionColor", new Color(0.1f, 0.1f, 0.1f));
-            metal.SetFloat("_Metallic", 0.6f);
-            metal.SetFloat("_Smoothness", 0.8f);
-            EditorUtility.SetDirty(metal);
             var wood = LoadOrCreate(Root + "Art/Garage/M_TrophyShelf.mat", () =>
             {
                 var m = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
@@ -777,14 +786,10 @@ namespace Revkora.Editor
             var cups = new List<Object>();
             for (int i = 0; i < 6; i++)
             {
-                var go = new GameObject("Trophy " + i, typeof(MeshFilter), typeof(MeshRenderer));
-                go.transform.SetParent(shelf.transform, false);
+                var renderer = NewTrophy("Trophy " + i, shelf.transform);
+                var go = renderer.gameObject;
                 // Newest first, from the flag outwards.
                 go.transform.localPosition = new Vector3(-0.85f + i * 0.34f, 0, 0.02f);
-                go.GetComponent<MeshFilter>().sharedMesh = cup;
-                var renderer = go.GetComponent<MeshRenderer>();
-                renderer.sharedMaterial = metal;
-                renderer.shadowCastingMode = ShadowCastingMode.Off;
                 cups.Add(renderer);
             }
             var so = new SerializedObject(shelf);
@@ -1051,14 +1056,23 @@ namespace Revkora.Editor
             renderer.sharedMaterial = paper;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
 
-            var cup = new GameObject("Title Trophy", typeof(MeshFilter), typeof(MeshRenderer));
-            cup.transform.SetParent(root.transform, false);
-            cup.transform.localPosition = new Vector3(1.5f, 0, 1.9f);
-            cup.transform.localScale = Vector3.one * 1.7f;
-            cup.GetComponent<MeshFilter>().sharedMesh = AssetDatabase.LoadAssetAtPath<Mesh>(Root + "Art/Garage/rvk_trophy.asset");
-            cup.GetComponent<MeshRenderer>().sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>(Root + "Art/Garage/M_Trophy.mat");
-            cup.SetActive(false);
-            Wire(root, ("confetti", particles), ("trophy", cup.GetComponent<MeshRenderer>()));
+            var trophy = NewTrophy("Title Trophy", root.transform);
+            trophy.transform.localPosition = new Vector3(1.5f, 0, 2.1f);
+            trophy.transform.localScale = Vector3.one * 2.3f;
+            var plaque = new GameObject("Plaque").AddComponent<TextMeshPro>();
+            plaque.transform.SetParent(trophy.transform, false);
+            // The front of the column leans back by 4.8 degrees.
+            plaque.transform.localPosition = new Vector3(0, 0.165f, 0.0555f);
+            plaque.transform.localRotation = Quaternion.Euler(4.8f, 180, 0);
+            plaque.rectTransform.sizeDelta = new Vector2(0.165f, 0.13f);
+            plaque.font = Inter(UiFactory.Weight.Bold);
+            plaque.enableAutoSizing = true;
+            plaque.fontSizeMin = 0.05f;
+            plaque.fontSizeMax = 0.24f;
+            plaque.alignment = TextAlignmentOptions.Center;
+            plaque.color = Brand.Ice;
+            trophy.gameObject.SetActive(false);
+            Wire(root, ("confetti", particles), ("trophy", trophy), ("plaque", plaque));
             return root;
         }
 
@@ -1085,7 +1099,7 @@ namespace Revkora.Editor
             label.enableAutoSizing = true;
             label.fontSizeMin = 1;
             label.fontSizeMax = 60;
-            label.fontStyle = FontStyles.Bold;
+            label.font = Inter(UiFactory.Weight.Bold);
             label.alignment = TextAlignmentOptions.Center;
             label.textWrappingMode = TextWrappingModes.NoWrap;
             label.color = color;

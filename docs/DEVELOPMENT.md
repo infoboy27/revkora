@@ -161,3 +161,10 @@ steps are ours, scaled to these cars. The official rulebook PDF could not be rea
 
 ## Race cameras
 `RaceCamera` moves along one path between the chase view and the front of the car: backwards when the strip opens or a cup round starts, forwards after a win. Pedals or START skip the opening shot, and the clock never waits for it. `Celebration` holds the confetti and the title trophy.
+
+## Interface style
+`UiFactory` owns the look of every screen: 12 px panel corners, 8 px button corners, 1.5 px outlines, no gradients. Filled orange is the main action, an orange outline is the chosen option. Shapes come from `python tools/art/build_ui.py OUT_DIR`.
+
+Text uses Inter Regular, SemiBold and Bold (`Art/Fonts`, licence beside them). `setup-project.ps1` makes the static SDF fonts when they are missing; to add characters, edit the list in `ProjectSetup.Inter`, delete the three `SDF.asset` files and run it again. A test checks that every text in both languages can be drawn.
+
+The trophy is made by `tools/blender/build_trophy.py` from the corners of the brand mark. Its first material is the metal of the category.

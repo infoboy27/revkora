@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 
 namespace Revkora.UI
@@ -7,12 +8,14 @@ namespace Revkora.UI
     {
         [SerializeField] private ParticleSystem confetti;
         [SerializeField] private Renderer trophy;
+        [SerializeField] private TextMeshPro plaque;
 
         public bool TrophyShown => trophy.gameObject.activeSelf;
 
         /// <summary>Tier is the category of the title just won, or -1 for a single race.</summary>
-        public void Play(Vector3 car, int tier)
+        public void Play(Vector3 car, int tier, string title)
         {
+            plaque.text = title;
             transform.position = car;
             trophy.gameObject.SetActive(tier >= 0);
             if (tier >= 0) TrophyShelf.Tint(trophy, tier);
@@ -28,7 +31,8 @@ namespace Revkora.UI
 
         private void Update()
         {
-            if (trophy.gameObject.activeSelf) trophy.transform.Rotate(0, 40 * Time.deltaTime, 0);
+            // Sways instead of spinning, so the plaque stays readable.
+            if (trophy.gameObject.activeSelf) trophy.transform.localRotation = Quaternion.Euler(0, 12 + 28 * Mathf.Sin(Time.time * 0.8f), 0);
         }
     }
 }
