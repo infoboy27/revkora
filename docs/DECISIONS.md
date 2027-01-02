@@ -12,4 +12,6 @@ All are proposals pending team approval unless explicitly noted. Record date, ow
 | 008 | Android/Windows first, iOS smoke on macOS | Validate performance/controls; iOS store policy gate |
 | 009 | English engineering docs, Spanish/English game UX | Cross-team collaboration; team may choose bilingual docs |
 | 010 | No project license until contributor agreement | Public visibility not license grant; ownership, commercial splits, trademarks and contributions require explicit team agreement |
+| 012 | Pin Unity 6000.3.31f1 LTS + URP 17.3.0 (RVK-002 spike) | Windows IL2CPP and Android ARM64 development builds succeed; 6000.7 LTS is too recent; mobile device metrics and iOS build still pending |
+| 013 | uGUI + TextMeshPro screens built from code for the prototype | No hand-edited UI scenes while RVK-019 is open; replace after wireframe approval |
 | 011 | Name REVKORA and RVK are working titles | No legal clearance claimed; confirm marks/domains before marketing |

@@ -1,0 +1,59 @@
+# Local development (Windows)
+Pinned versions live in `tools/toolchain.json`, `game/unity/ProjectSettings/ProjectVersion.txt` and `game/unity/Packages/manifest.json`.
+
+| Tool | Version | Notes |
+|---|---|---|
+| Unity | 6000.3.31f1 LTS | Modules: Android (SDK, NDK r27c, OpenJDK 17), iOS, Windows IL2CPP |
+| URP / Input System / uGUI + TextMeshPro / Test Framework | 17.3.0 / 1.20.2 / 2.0.0 / 1.6.0 | TextMeshPro ships inside uGUI in Unity 6 |
+| Blender | 5.3.1 | Headless Python pipeline |
+| Git LFS | 3.6+ | Run `git lfs install` once; FBX and .blend files are LFS objects |
+
+6000.3 was chosen over 6000.7 LTS because 6000.7 was released less than a month before this spike. iOS projects can be
+generated on Windows, but compiling and signing them requires macOS with Xcode. Go and a separate .NET SDK are not needed yet.
+
+## Commands (PowerShell 7, from the repository root)
+| Command | Purpose |
+|---|---|
+| `tools/windows/verify.ps1` | Check tools, editor signature, project pin and disk errors |
+| `tools/windows/open-unity.ps1` | Open the project |
+| `tools/windows/setup-project.ps1` | Regenerate settings, prefab and provisional scenes |
+| `tools/windows/test.ps1 [-Mode EditMode\|PlayMode\|All]` | Unity tests; NUnit reports in `game/unity/Logs` |
+| `tools/windows/smoke.ps1` | Drive the Windows build through a full run and save screenshots |
+| `tools/windows/build.ps1 -Target Windows\|Android` | Development build into `game/unity/Builds` |
+| `tools/windows/build-kairo.ps1` | Regenerate the Kairo C1 graybox FBX |
+| `tools/windows/validate-asset.ps1 [-Path file] [-Kind hero\|rival\|prop]` | Validate FBX/OBJ/GLB |
+| `tools/windows/test-pipeline.ps1` | Check that the validator accepts good files and rejects broken ones |
+
+Set `REVKORA_UNITY_ROOT` (folder that contains `6000.3.31f1`) or `REVKORA_BLENDER` (path to blender.exe) for other locations.
+Close the Unity editor before running setup, tests or builds: a project can be open only once.
+
+`setup-project.ps1` overwrites the three scenes and the Kairo prefab. It keeps existing vehicle, tire and material assets.
+Stop using it for scenes once they are edited by hand.
+
+## Importing a model from Meshy
+1. Approve the reference sheet first (RVK-003). Check the plan's current license terms for commercial use and redistribution.
+2. Download GLB or FBX outside the repository and validate it:
+   `tools/windows/validate-asset.ps1 -Path C:\temp\kairo.glb`
+3. Fix what the report lists. Nothing is corrected silently. Options: `--scale 0.01`, `--rotate-z 90`, `--recalc-normals`,
+   `--center-wheel-pivots`, `--lods`, `--export out.fbx`; for example
+   `tools/windows/validate-asset.ps1 -Path C:\temp\kairo.glb -Options '--scale','0.01','--lods','--export','C:\temp\out.fbx'`
+4. Generated meshes are normally one solid. Separate parts in Blender and name them as below before export.
+5. Add the row to `assets/provenance/manifest.csv`, get a review, then commit.
+
+Conventions: metres, tires on Z=0, centred on X=0, front towards Blender -Y (Unity +Z). Part names follow
+`rvk_vehicle_<car>_<part>_lod<0-2>`; wheels are `wheel_FL/FR/RL/RR` with the pivot at the axle centre.
+
+## Controls
+Keyboard: W throttle, Space launch brake, E/Q shift up/down, R start or repeat. Gamepad: right/left trigger, right/left
+shoulder, Start. Touch buttons are on screen. Hold the brake to rev before green; throttle without it is a false start.
+
+## Code layout
+`Revkora.Physics`, `Racing`, `Tuning`, `Economy` and `Blockchain` have no engine references. `Racing` advances in fixed 60 Hz
+ticks and interpolates the finish crossing, so frame rate does not change times. `UI` is the only module that joins them.
+Nothing in gameplay references `Blockchain`; it contains read-only ownership interfaces and in-memory mocks.
+
+## Known problems
+- An editor installed on a disk with bad blocks passed `unity editors verify` and then crashed on start with 0xC0000005.
+  `verify.ps1` therefore checks the executable signature and Windows disk errors.
+- Unity CLI 1.4.0: `unity install --resume --dry-run` performs a real installation.
+- A newly installed editor exits without a log until its terms are accepted (`unity terms status`).
