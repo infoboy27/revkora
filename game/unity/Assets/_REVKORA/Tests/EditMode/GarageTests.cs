@@ -103,6 +103,41 @@ namespace Revkora.Tests.EditMode
         }
 
         [Test]
+        public void WorkshopIsThreeCheapUnlitMeshes()
+        {
+            var meshes = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_REVKORA/Art/Garage/rvk_garage_workshop.fbx").GetComponentsInChildren<MeshFilter>();
+            CollectionAssert.AreEquivalent(new[] { "rvk_garage_room", "rvk_garage_floor", "rvk_garage_props" }, meshes.Select(m => m.name));
+            Assert.Less(meshes.Sum(m => m.sharedMesh.triangles.Length / 3), 30000);
+            foreach (var mesh in meshes)
+            {
+                var baked = AssetDatabase.LoadAssetAtPath<Material>($"Assets/_REVKORA/Art/Garage/{mesh.name}.mat");
+                StringAssert.EndsWith("Unlit", baked.shader.name);
+                Assert.AreEqual(mesh.name, baked.mainTexture.name);
+            }
+        }
+
+        [Test]
+        public void ControlArtIsAvailableAtRuntime()
+        {
+            foreach (var name in new[] { "button", "card", "frame", "lamp", "pedal_gas", "pedal_brake", "paddle_up", "paddle_down" })
+                Assert.NotNull(Resources.Load<Sprite>("UI/" + name), name);
+        }
+
+        [Test]
+        public void StripModulesAreCheapAndUnlit()
+        {
+            const string art = "Assets/_REVKORA/Art/Strip/";
+            var meshes = AssetDatabase.LoadAssetAtPath<GameObject>(art + "rvk_strip_kit.fbx").GetComponentsInChildren<MeshFilter>();
+            Assert.AreEqual(4, meshes.Length);
+            Assert.Less(meshes.Sum(m => m.sharedMesh.triangles.Length / 3), 6000);
+            var road = meshes.Single(m => m.name.EndsWith("road")).GetComponent<MeshRenderer>().bounds;
+            Assert.AreEqual(50, road.size.z, 0.01f, "modules must meet every 50 m");
+            Assert.AreEqual(0, road.max.y, 0.001f, "cars drive at y = 0");
+            foreach (var part in new[] { "road", "verge", "yard", "sky" })
+                Assert.NotNull(AssetDatabase.LoadAssetAtPath<Material>(art + $"rvk_strip_{part}.mat").mainTexture, part);
+        }
+
+        [Test]
         public void WinPaysTheWinReward()
         {
             var g = Open();
@@ -194,6 +229,9 @@ namespace Revkora.Tests.EditMode
                         Assert.NotNull(material.GetTexture("_BaseMap"), r.name);
                 var paint = car.GetComponentsInChildren<MeshFilter>(true).First(f => f.name.EndsWith("hood_lod2")).sharedMesh;
                 Assert.IsTrue(paint.uv.All(uv => uv.x >= 0 && uv.x <= 1 && uv.y >= 0 && uv.y <= 1));
+
+                string quality = File.ReadAllText("ProjectSettings/QualitySettings.asset");
+                Assert.AreEqual(2, quality.Split(new[] { "maximumLODLevel: 1" }, StringSplitOptions.None).Length - 1, "phones must skip LOD0");
 
                 var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 Assert.IsTrue(visual.FitPart("spoiler", part));

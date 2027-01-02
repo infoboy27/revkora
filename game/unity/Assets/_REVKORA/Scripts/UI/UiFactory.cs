@@ -52,6 +52,33 @@ namespace Revkora.UI
             return image;
         }
 
+        private static Sprite Art(string name) => Resources.Load<Sprite>("UI/" + name);
+
+        /// <summary>Applies artwork from tools/blender/build_controls.py; stretchable shapes keep their corners.</summary>
+        public static Image Skin(Image image, string sprite)
+        {
+            image.sprite = Art(sprite);
+            if (image.sprite != null && image.sprite.border != Vector4.zero) image.type = Image.Type.Sliced;
+            return image;
+        }
+
+        /// <summary>Panel with rounded corners and a thin light edge.</summary>
+        public static Image Card(Transform parent, string name, Rect r)
+        {
+            var fill = Brand.Carbon;
+            fill.a = 0.94f;
+            var card = Skin(Panel(parent, name, r, fill), "card");
+            Frame(card, 0.16f);
+            return card;
+        }
+
+        private static void Frame(Image image, float alpha)
+        {
+            var c = Brand.Ice;
+            c.a = alpha;
+            Skin(Panel(image.transform, "Frame", new Rect(0, 0, 1, 1), c), "frame");
+        }
+
         public static TextMeshProUGUI Text(Transform parent, string name, Rect r, float size, Color color,
             TextAlignmentOptions align = TextAlignmentOptions.MidlineLeft, FontStyles style = FontStyles.Normal)
         {
@@ -70,6 +97,8 @@ namespace Revkora.UI
         public static TextMeshProUGUI Button(Transform parent, string name, Rect r, UnityAction onClick, bool primary = false)
         {
             var image = Panel(parent, name, r, primary ? Brand.Orange : Brand.Asphalt);
+            Skin(image, "button");
+            if (!primary) Frame(image, 0.22f);
             image.raycastTarget = true;
             var button = image.gameObject.AddComponent<Button>();
             button.targetGraphic = image;
@@ -79,20 +108,23 @@ namespace Revkora.UI
         }
 
         public static HoldButton Hold(Transform parent, string name, Rect r, string label,
-            Action<float, double> changed, bool progressive = false)
+            string art, Action<float, double> changed, bool progressive = false)
         {
-            // A light wash stays visible over both the night scene and the barriers.
-            var c = Brand.Ice;
-            c.a = 0.2f;
-            var image = Panel(parent, name, r, c);
+            var image = Skin(Panel(parent, name, r, HoldButton.Idle), art);
             image.raycastTarget = true;
-            Text(image.transform, "Label", new Rect(0.05f, 0.1f, 0.9f, 0.8f), 34, Brand.Ice, TextAlignmentOptions.Center, FontStyles.Bold).text = label;
+            // The artwork leaves a dark plate at the foot of each pedal; paddles carry their own symbol.
+            if (label != null)
+                Text(image.transform, "Label", new Rect(0.2f, 0.045f, 0.6f, progressive ? 0.13f : 0.21f), 27, Brand.Ice, TextAlignmentOptions.Center, FontStyles.Bold).text = label;
             var hold = image.gameObject.AddComponent<HoldButton>();
             hold.Changed = changed;
             if (progressive)
             {
-                c.a = 0.45f;
-                hold.Level = Panel(image.transform, "Level", new Rect(0, 0, 1, 0), c);
+                var c = Brand.Orange;
+                c.a = 0.5f;
+                hold.Level = Skin(Panel(image.transform, "Level", new Rect(0, 0, 1, 1), c), art);
+                hold.Level.type = Image.Type.Filled;
+                hold.Level.fillMethod = Image.FillMethod.Vertical;
+                hold.Level.fillAmount = 0;
                 hold.Level.transform.SetAsFirstSibling();
             }
             return hold;
@@ -110,11 +142,21 @@ namespace Revkora.UI
         public Image Level;
         private readonly Dictionary<int, float> _pointers = new Dictionary<int, float>();
         private float _value;
+        private bool _highlighted;
+
+        public static readonly Color Idle = new Color(1, 1, 1, 0.9f);
 
         public void Highlight(bool on)
         {
-            var c = on ? Brand.Orange : Brand.Ice;
-            c.a = on ? 0.6f : 0.2f;
+            _highlighted = on;
+            Tint();
+        }
+
+        // Pressed controls darken, as if they had moved away from the player.
+        private void Tint()
+        {
+            var c = _highlighted ? Color.Lerp(Color.white, Brand.Orange, 0.75f) : Idle;
+            if (_value > 0) c = new Color(c.r * 0.72f, c.g * 0.72f, c.b * 0.72f, 1);
             GetComponent<Image>().color = c;
         }
 
@@ -160,7 +202,8 @@ namespace Revkora.UI
             foreach (float v in _pointers.Values) value = Mathf.Max(value, v);
             if (Mathf.Approximately(value, _value)) return;
             _value = value;
-            if (Level != null) Level.rectTransform.anchorMax = new Vector2(1, value * FullTravelHeight);
+            if (Level != null) Level.fillAmount = value * FullTravelHeight;
+            Tint();
             Changed?.Invoke(value, time);
         }
 

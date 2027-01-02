@@ -63,6 +63,7 @@ namespace Revkora.Editor
             CreateSportTire();
             AssetDatabase.SaveAssets();
             if (overwrite || !Exists(ScenePath(SceneNames.Boot))) BuildBootScene();
+            ImportControls();
             if (overwrite || !Exists(ScenePath(SceneNames.Garage))) BuildGarageScene();
             if (overwrite || !Exists(ScenePath(SceneNames.Strip))) BuildStripScene();
             if (overwrite || EditorBuildSettings.scenes.Length == 0) EditorBuildSettings.scenes = new[] { SceneNames.Boot, SceneNames.Garage, SceneNames.Strip }
@@ -168,6 +169,8 @@ namespace Revkora.Editor
                 q.FindPropertyRelative("vSyncCount").intValue = 1;
                 // Low halves render resolution already; halving the single car atlas too would smear the shut lines.
                 q.FindPropertyRelative("globalTextureMipmapLimit").intValue = 0;
+                // LOD0 models 3 mm shut lines, which alias into dots on phone screens; LOD1 draws them in the atlas.
+                q.FindPropertyRelative("maximumLODLevel").intValue = levels[i].Item1 == "High" ? 0 : 1;
                 q.FindPropertyRelative("excludedTargetPlatforms").arraySize = 0;
             }
             quality.FindProperty("m_CurrentQuality").intValue = 2;
@@ -219,11 +222,11 @@ namespace Revkora.Editor
             importer.animationType = ModelImporterAnimationType.None;
             // FBX drops metallic and emission strength, so the car uses project materials matched by name.
             var atlas = CarTexture("atlas", TextureWrapMode.Clamp, 2048);
-            var tire = CarTexture("tire", TextureWrapMode.Repeat, 256);
-            CarMaterial(importer, "rvk_paint_silver", "#9AA3AB", 0.75f, 0.72f, 0, atlas);
+            var tire = CarTexture("tire", TextureWrapMode.Repeat, 2048);
+            CarMaterial(importer, "rvk_paint_silver", "#B4BDC5", 0.75f, 0.9f, 0, atlas);
             CarMaterial(importer, "rvk_trim_carbon", "#11151B", 0, 0.35f);
             CarMaterial(importer, "rvk_glass", "#0B0F14", 0.1f, 0.95f);
-            CarMaterial(importer, "rvk_rubber", "#2B2E32", 0, 0.15f, 0, tire);
+            CarMaterial(importer, "rvk_rubber", "#FFFFFF", 0, 0.3f, 0, tire);
             CarMaterial(importer, "rvk_alloy", "#A7AFB6", 0.9f, 0.7f);
             CarMaterial(importer, "rvk_lamp_front", "#D6E4EF", 0, 0.8f, 1.4f, atlas);
             CarMaterial(importer, "rvk_lamp_rear", "#C2272B", 0, 0.8f, 0.55f, atlas);
@@ -277,26 +280,20 @@ namespace Revkora.Editor
         private static void CarMaterial(ModelImporter importer, string name, string hex, float metallic, float smoothness, float emission = 0, Texture2D map = null)
         {
             ColorUtility.TryParseHtmlString(hex, out var color);
-            var material = LoadOrCreate(Root + $"Art/Vehicles/KairoC1/{name}.mat", () =>
+            // Values always come from this table, so an edit here also reaches materials that already exist.
+            var material = LoadOrCreate(Root + $"Art/Vehicles/KairoC1/{name}.mat", () => new Material(Shader.Find("Universal Render Pipeline/Lit")));
+            material.SetColor("_BaseColor", color);
+            material.SetFloat("_Metallic", metallic);
+            material.SetFloat("_Smoothness", smoothness);
+            material.SetTexture("_BaseMap", map);
+            if (emission > 0)
             {
-                var m = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-                m.SetColor("_BaseColor", color);
-                m.SetFloat("_Metallic", metallic);
-                m.SetFloat("_Smoothness", smoothness);
-                if (emission > 0)
-                {
-                    m.EnableKeyword("_EMISSION");
-                    m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
-                    m.SetColor("_EmissionColor", color.linear * emission);
-                }
-                return m;
-            });
-            if (map != null && material.GetTexture("_BaseMap") == null)
-            {
-                material.SetTexture("_BaseMap", map);
-                if (emission > 0) material.SetTexture("_EmissionMap", map);
-                EditorUtility.SetDirty(material);
+                material.EnableKeyword("_EMISSION");
+                material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                material.SetColor("_EmissionColor", color.linear * emission);
+                material.SetTexture("_EmissionMap", map);
             }
+            EditorUtility.SetDirty(material);
             importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), name), material);
         }
 
@@ -317,19 +314,7 @@ namespace Revkora.Editor
                 t.Apply();
                 return t;
             });
-            var material = LoadOrCreate(Root + "Art/Vehicles/M_GroundShadow.mat", () =>
-            {
-                var m = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
-                m.SetFloat("_Surface", 1);
-                m.SetFloat("_ZWrite", 0);
-                m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-                m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-                m.SetOverrideTag("RenderType", "Transparent");
-                m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-                m.renderQueue = (int)RenderQueue.Transparent;
-                m.SetTexture("_BaseMap", texture);
-                return m;
-            });
+            var material = LoadOrCreate(Root + "Art/Vehicles/M_GroundShadow.mat", () => Transparent(texture));
             var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
             quad.name = "ground_shadow";
             Object.DestroyImmediate(quad.GetComponent<Collider>());
@@ -343,67 +328,23 @@ namespace Revkora.Editor
             renderer.receiveShadows = false;
         }
 
-        /// <summary>Painted environment for reflections, blurred per mip; cheaper than probes and original by construction.</summary>
-        private static void Reflections(string name, System.Func<Vector3, float, Color> sky)
+        /// <summary>Car paint mirrors a Blender panorama of the scenery; Unity blurs its mipmaps for rougher surfaces.</summary>
+        private static void Reflections(string path)
         {
-            const int size = 64;
-            var cube = LoadOrCreate(Root + $"Art/{name}.asset", () =>
-            {
-                var c = new Cubemap(size, TextureFormat.RGBA32, true);
-                for (int mip = 0; mip < c.mipmapCount; mip++)
-                {
-                    int n = Mathf.Max(1, size >> mip);
-                    float blur = Mathf.Lerp(0.03f, 0.9f, mip / (float)(c.mipmapCount - 1));
-                    foreach (var face in new[] { CubemapFace.PositiveX, CubemapFace.NegativeX, CubemapFace.PositiveY, CubemapFace.NegativeY, CubemapFace.PositiveZ, CubemapFace.NegativeZ })
-                    {
-                        var pixels = new Color[n * n];
-                        for (int y = 0; y < n; y++)
-                            for (int x = 0; x < n; x++)
-                            {
-                                float u = (x + 0.5f) / n * 2 - 1, v = (y + 0.5f) / n * 2 - 1;
-                                var d = face switch
-                                {
-                                    CubemapFace.PositiveX => new Vector3(1, -v, -u),
-                                    CubemapFace.NegativeX => new Vector3(-1, -v, u),
-                                    CubemapFace.PositiveY => new Vector3(u, 1, v),
-                                    CubemapFace.NegativeY => new Vector3(u, -1, -v),
-                                    CubemapFace.PositiveZ => new Vector3(u, -v, 1),
-                                    _ => new Vector3(-u, -v, -1)
-                                };
-                                pixels[y * n + x] = sky(d.normalized, blur);
-                            }
-                        c.SetPixels(pixels, face, mip);
-                    }
-                }
-                c.Apply(false);
-                return c;
-            });
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            importer.textureShape = TextureImporterShape.TextureCube;
+            importer.sRGBTexture = importer.mipmapEnabled = true;
+            importer.alphaSource = TextureImporterAlphaSource.None;
+            importer.maxTextureSize = 256;
+            var settings = new TextureImporterSettings();
+            importer.ReadTextureSettings(settings);
+            settings.generateCubemap = TextureImporterGenerateCubemap.Cylindrical;
+            settings.cubemapConvolution = TextureImporterCubemapConvolution.Specular;
+            settings.seamlessCubemap = true;
+            importer.SetTextureSettings(settings);
+            importer.SaveAndReimport();
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
-            RenderSettings.customReflectionTexture = cube;
-        }
-
-        /// <summary>1 inside |value| &lt; half, fading over blur.</summary>
-        private static float Band(float value, float half, float blur) =>
-            Mathf.SmoothStep(1, 0, Mathf.InverseLerp(half - blur * 0.5f, half + blur, Mathf.Abs(value)));
-
-        private static Color GarageSky(Vector3 d, float blur)
-        {
-            var c = Color.Lerp(new Color(0.12f, 0.13f, 0.15f), new Color(0.30f, 0.33f, 0.37f), Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-0.3f - blur, 0.25f + blur, d.y)));
-            if (d.y <= 0.05f) return c;
-            // Ceiling plane with three long light panels.
-            float x = d.x / d.y, z = d.z / d.y, panels = 0;
-            foreach (float row in new[] { -1.3f, 0, 1.3f }) panels += Band(x - row, 0.2f, blur) * Band(z, 2.6f, blur * 2);
-            return Color.Lerp(c, new Color(1, 0.98f, 0.95f), Mathf.Clamp01(panels) * Mathf.Clamp01(d.y * 4));
-        }
-
-        private static Color NightSky(Vector3 d, float blur)
-        {
-            var c = Color.Lerp(new Color(0.10f, 0.12f, 0.15f), new Color(0.13f, 0.18f, 0.26f), Mathf.InverseLerp(-blur, blur, d.y));
-            c += new Color(0.34f, 0.38f, 0.44f) * Band(d.y - 0.06f, 0.05f, blur * 0.6f) * 0.7f;
-            if (d.y <= 0.05f || d.x >= 0) return c;
-            // Row of floodlights along the left side of the strip.
-            float z = d.z / -d.x, lamp = Band(d.y / -d.x - 0.75f, 0.10f, blur * 0.5f) * Band(Mathf.Repeat(z + 1, 2) - 1, 0.35f, blur);
-            return Color.Lerp(c, new Color(0.92f, 0.96f, 1), lamp * 0.9f);
+            RenderSettings.customReflectionTexture = AssetDatabase.LoadAssetAtPath<Cubemap>(path);
         }
 
         private static void CreateKairo(GameObject prefab)
@@ -511,29 +452,30 @@ namespace Revkora.Editor
             EditorSceneManager.SaveScene(scene, ScenePath(SceneNames.Boot));
         }
 
+        /// <summary>Sprites from tools/blender/build_controls.py; square shapes stretch around their corners.</summary>
+        private static void ImportControls()
+        {
+            foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { Root + "Art/UI/Resources/UI" }))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.alphaIsTransparency = importer.mipmapEnabled = true;
+                importer.textureCompression = TextureImporterCompression.Uncompressed;
+                bool stretches = new[] { "button", "card", "frame" }.Contains(Path.GetFileNameWithoutExtension(path));
+                importer.spriteBorder = stretches ? Vector4.one * 26 : Vector4.zero;
+                importer.SaveAndReimport();
+            }
+        }
+
         private static void BuildGarageScene()
         {
             // The car sits left of centre because the menu covers the right third.
             var scene = NewScene(Brand.Carbon, new Vector3(1.4f, 1.9f, 7.2f), new Vector3(-1.3f, 0.6f, 0), out _);
             Sun(new Vector3(48, 200, 0), 1.6f, new Color(1, 0.95f, 0.88f));
-            Reflections("T_GarageReflections", GarageSky);
-            var concrete = Mat("M_Concrete", new Color(0.22f, 0.25f, 0.29f), 0.35f);
-            var wall = Mat("M_Wall", Brand.Asphalt, 0.2f);
-            var accent = Mat("M_AccentOrange", Brand.Orange, 0.4f, 0.15f);
-            var steel = Mat("M_Steel", new Color(0.45f, 0.49f, 0.53f), 0.6f);
-            var room = new GameObject("Workshop").transform;
-            Box(room, "Floor", new Vector3(0, -0.15f, 0), new Vector3(30, 0.1f, 20), concrete);
-            Box(room, "BackWall", new Vector3(0, 2.9f, -5), new Vector3(30, 6, 0.2f), wall);
-            Box(room, "AccentStrip", new Vector3(0, 3.1f, -4.88f), new Vector3(30, 0.07f, 0.05f), accent);
-            Box(room, "Workbench", new Vector3(3.6f, 0.45f, -4.3f), new Vector3(3, 0.9f, 0.9f), steel);
-            for (int i = 0; i < 3; i++)
-                Box(room, "Cabinet" + i, new Vector3(-5.4f + i * 1.15f, 0.9f, -4.4f), new Vector3(1.05f, 1.9f, 0.8f), i == 1 ? accent : steel);
-            var platform = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            platform.name = "Platform";
-            platform.transform.SetParent(room, false);
-            platform.transform.localPosition = new Vector3(0, -0.05f, 0);
-            platform.transform.localScale = new Vector3(5, 0.05f, 5);
-            platform.GetComponent<Renderer>().sharedMaterial = steel;
+            Reflections(Root + "Art/Garage/rvk_garage_reflection.png");
+            BuildWorkshop();
             var turntable = new GameObject("Turntable").transform;
             turntable.rotation = Quaternion.Euler(0, 35, 0);
             Wire(new GameObject("Garage").AddComponent<GarageController>(),
@@ -541,44 +483,139 @@ namespace Revkora.Editor
             EditorSceneManager.SaveScene(scene, ScenePath(SceneNames.Garage));
         }
 
+        /// <summary>Workshop from tools/blender/build_garage.py: three meshes whose unlit textures already contain the lighting.</summary>
+        private static void BuildWorkshop()
+        {
+            const string folder = Root + "Art/Garage/";
+            var room = (GameObject)PrefabUtility.InstantiatePrefab(SceneryModel(folder + "rvk_garage_workshop.fbx"));
+            room.name = "Workshop";
+            foreach (var renderer in room.GetComponentsInChildren<MeshRenderer>())
+                Backdrop(renderer, Baked(folder + renderer.name + ".png"));
+
+            LogoQuad(new Vector3(-2.75f, 3.2f, -4.87f), 180, 3.2f);
+        }
+
+        /// <summary>The approved logo on a sign. Mipmaps keep it clean at phone size.</summary>
+        private static void LogoQuad(Vector3 position, float yaw, float width)
+        {
+            var logo = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(Logo));
+            if (!logo.mipmapEnabled) { logo.mipmapEnabled = true; logo.SaveAndReimport(); }
+            var sign = LoadOrCreate(Root + "Art/Garage/M_GarageSign.mat", () =>
+            {
+                var m = Transparent(Logo.texture);
+                m.SetColor("_BaseColor", Color.white);
+                return m;
+            });
+            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = "Sign Logo";
+            Object.DestroyImmediate(quad.GetComponent<Collider>());
+            quad.transform.position = position;
+            quad.transform.rotation = Quaternion.Euler(0, yaw, 0);
+            quad.transform.localScale = new Vector3(width, width * 540 / 2500, 1);
+            Backdrop(quad.GetComponent<MeshRenderer>(), sign);
+        }
+
+        /// <summary>Unlit material for a texture that already holds surface and light.</summary>
+        private static Material Baked(string path, int size = 2048, string shader = "Universal Render Pipeline/Unlit")
+        {
+            var texture = (TextureImporter)AssetImporter.GetAtPath(path);
+            texture.sRGBTexture = texture.mipmapEnabled = true;
+            texture.alphaSource = TextureImporterAlphaSource.None;
+            texture.npotScale = TextureImporterNPOTScale.None;
+            texture.wrapModeU = shader == SkyShader ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+            texture.wrapModeV = TextureWrapMode.Clamp;
+            texture.anisoLevel = 4;
+            texture.maxTextureSize = size;
+            foreach (var (platform, format) in new[] { ("Android", TextureImporterFormat.ETC2_RGB4), ("iPhone", TextureImporterFormat.ASTC_6x6) })
+                texture.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = platform, overridden = true, maxTextureSize = size, format = format });
+            texture.SaveAndReimport();
+            return LoadOrCreate(Path.ChangeExtension(path, ".mat"), () =>
+                new Material(Shader.Find(shader)) { mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(path) });
+        }
+
+        // Ignores fog, so the baked haze of the skyline survives at any distance.
+        private const string SkyShader = "Sprites/Default";
+
+        private static GameObject SceneryModel(string path)
+        {
+            var model = (ModelImporter)AssetImporter.GetAtPath(path);
+            model.importAnimation = model.importCameras = model.importLights = false;
+            model.materialImportMode = ModelImporterMaterialImportMode.None;
+            model.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        }
+
+        private static void Backdrop(MeshRenderer renderer, Material material)
+        {
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            renderer.lightProbeUsage = LightProbeUsage.Off;
+            renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+        }
+
+        private static Material Transparent(Texture2D texture)
+        {
+            var m = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            m.SetFloat("_Surface", 1);
+            m.SetFloat("_ZWrite", 0);
+            m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.renderQueue = (int)RenderQueue.Transparent;
+            m.SetTexture("_BaseMap", texture);
+            return m;
+        }
+
+        private const string StripArt = Root + "Art/Strip/";
+
+        /// <summary>Repeats the baked modules from tools/blender/build_strip.py along the track.</summary>
+        private static void BuildStripScenery(Transform strip)
+        {
+            var kit = SceneryModel(StripArt + "rvk_strip_kit.fbx");
+            foreach (var (part, spacing, count, size) in new[] { ("road", 50, 14, 4096), ("verge", 50, 14, 2048), ("yard", 150, 5, 2048), ("sky", 0, 1, 4096) })
+            {
+                var material = Baked(StripArt + "rvk_strip_" + part + ".png", size, part == "sky" ? SkyShader : "Universal Render Pipeline/Unlit");
+                if (part == "sky") material.renderQueue = (int)RenderQueue.GeometryLast;
+                var source = kit.GetComponentsInChildren<MeshFilter>().Single(f => f.name.EndsWith(part)).gameObject;
+                for (int i = 0; i < count; i++)
+                {
+                    var holder = new GameObject(part + " " + i).transform;
+                    holder.SetParent(strip, false);
+                    holder.localPosition = new Vector3(0, 0, i * spacing);
+                    Backdrop(Object.Instantiate(source, holder, false).GetComponent<MeshRenderer>(), material);
+                }
+            }
+        }
+
         private static void BuildStripScene()
         {
-            var scene = NewScene(new Color(0.045f, 0.06f, 0.085f), new Vector3(5, 2, -6), Vector3.up, out var camera);
+            // Linear values shared with tools/blender/build_strip.py, so the ground fades into the skyline.
+            var scene = NewScene(new Color(.0035f, .005f, .0095f).gamma, new Vector3(5, 2, -6), Vector3.up, out var camera);
+            camera.farClipPlane = 1600;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = camera.backgroundColor;
+            RenderSettings.fogColor = new Color(.030f, .040f, .062f).gamma;
             RenderSettings.fogStartDistance = 90;
-            RenderSettings.fogEndDistance = 420;
+            RenderSettings.fogEndDistance = 520;
             Sun(new Vector3(42, -60, 0), 1.3f, new Color(0.86f, 0.92f, 1));
-            Reflections("T_StripReflections", NightSky);
-            var asphalt = Mat("M_Asphalt", new Color(0.13f, 0.15f, 0.18f), 0.25f);
-            var ground = Mat("M_Ground", new Color(0.09f, 0.12f, 0.11f), 0.05f);
+            Reflections(StripArt + "rvk_strip_reflection.png");
             var paint = Mat("M_TrackPaint", Brand.Ice, 0.2f);
             var barrier = Mat("M_Barrier", new Color(0.5f, 0.54f, 0.58f), 0.2f);
             var accent = Mat("M_AccentOrange", Brand.Orange, 0.4f, 0.15f);
-            var lamp = Mat("M_Floodlight", Brand.Ice, 0.5f, 3);
+            var gantry = Mat("M_Gantry", new Color(0.05f, 0.06f, 0.075f), 0.4f);
 
             // Z = 0 is the start line for the car's origin; the finish is exactly 402.336 m ahead.
             var strip = new GameObject("Strip").transform;
-            Box(strip, "Ground", new Vector3(0, -0.2f, 250), new Vector3(160, 0.1f, 640), ground);
-            Box(strip, "Racing Surface", new Vector3(0, -0.05f, 250), new Vector3(10, 0.1f, 600), asphalt);
-            Box(strip, "Centre Line", new Vector3(0, 0.005f, 250), new Vector3(0.12f, 0.01f, 600), paint);
+            BuildStripScenery(strip);
             Box(strip, "Start Line", new Vector3(0, 0.006f, 0), new Vector3(10, 0.012f, 0.3f), paint);
             Box(strip, "Finish Line", new Vector3(0, 0.006f, StripLength), new Vector3(10, 0.012f, 0.6f), accent);
             foreach (int side in new[] { -1, 1 })
-            {
-                Box(strip, "Barrier", new Vector3(side * 5.4f, 0.35f, 250), new Vector3(0.3f, 0.7f, 600), barrier);
-                Box(strip, "Finish Post", new Vector3(side * 5.9f, 3, StripLength), new Vector3(0.35f, 6, 0.35f), barrier);
-            }
-            Box(strip, "Finish Beam", new Vector3(0, 6, StripLength), new Vector3(12.1f, 0.5f, 0.35f), accent);
-            for (int z = 0; z <= 450; z += 50)
-            {
-                Box(strip, "Light Pole", new Vector3(-8, 4, z), new Vector3(0.2f, 8, 0.2f), barrier);
-                Box(strip, "Floodlight", new Vector3(-7.6f, 8, z), new Vector3(1, 0.35f, 0.7f), lamp);
-                Box(strip, "Distance Marker", new Vector3(-5.2f, 0.8f, z), new Vector3(0.1f, 0.35f, 1.2f), accent);
-            }
-            for (int i = 0; i < 9; i++)
-                Box(strip, "Industrial Block", new Vector3(-32 - i % 3 * 7, 3 + i % 4 * 1.6f, 15 + i * 52), new Vector3(14, 6 + i % 4 * 3.2f, 26), ground);
+                Box(strip, "Finish Post", new Vector3(side * 6.2f, 3.2f, StripLength), new Vector3(0.35f, 6.4f, 0.35f), barrier);
+            Box(strip, "Finish Beam", new Vector3(0, 6.6f, StripLength), new Vector3(12.8f, 1.7f, 0.4f), gantry);
+            Box(strip, "Finish Trim", new Vector3(0, 5.7f, StripLength), new Vector3(12.8f, 0.12f, 0.45f), accent);
+            LogoQuad(new Vector3(0, 6.6f, StripLength - 0.25f), 0, 6);
 
             var car = new GameObject("Car Anchor").transform;
             car.position = new Vector3(2.4f, 0, 0);

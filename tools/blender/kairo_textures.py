@@ -13,7 +13,7 @@ SIZE, SCALE, PAD = 2048, 500, 8
 Y0, Y1, Z0, Z1, X1 = -2.11, 1.94, .10, 1.49, 1.02
 H = round((Z1 - Z0) * SCALE)
 SIDE_V, TOP_V = PAD + H + 16, PAD + 2 * H + 32
-TIRE_REPEAT = 18
+TIRE_REPEAT = 2
 
 
 def atlas_uv(points, normal, lamp):
@@ -48,7 +48,7 @@ def tire_uv(points, pivot):
             v = .5 + .15 * max(-1, min(1, x / .078))
         else:
             v = .5 + math.copysign(.15 + .35 * (.295 - r) / .08, x)
-        out.append((turn * TIRE_REPEAT, v))
+        out.append((side * turn * TIRE_REPEAT, v))          # clockwise seen from outside, so lettering reads on both sides
     return out
 
 
@@ -160,20 +160,29 @@ def car_atlas(objects, tail_lamps, front_lamps, path):
 
 
 def tire(path):
-    """Original tread: three grooves, slanted shoulder blocks and plain ribbed sidewalls."""
-    n = 256
-    u, v = np.meshgrid((np.arange(n) + .5) / n, (np.arange(n) + .5) / n)
+    """Original tire: deep grooves, slanted shoulder blocks, ribs and raised white lettering. Covers half a turn."""
+    from rvk_scenery import text_mask
+    w, h = 2048, 256
+    u, v = np.meshgrid((np.arange(w) + .5) / w * 9, (np.arange(h) + .5) / h)     # nine tread blocks per tile
     d = np.abs(v - .5)
-    tone = np.full((n, n), .62)
+    tone = np.full((h, w), .020)
     tread = d < .15
-    tone[tread] = .80
-    groove = (d < .010) | (np.abs(d - .062) < .009)
-    slant = (np.mod(u * 2 + d * 7, 1) < .16) & (d > .071)
-    sipe = (np.mod(u * 4 - (v - .5) * 9, 1) < .07) & (d < .053)
-    tone[tread & (groove | slant)] = .16
-    tone[tread & sipe & ~groove] = .40
+    tone[tread] = .034
+    groove = (d < .011) | (np.abs(d - .062) < .010)
+    slant = (np.mod(u * 2 + d * 7, 1) < .20) & (d > .071)
+    sipe = (np.mod(u * 4 - (v - .5) * 9, 1) < .10) & (d < .053)
+    tone[tread & (groove | slant)] = .0025
+    tone[tread & sipe & ~groove] = .008
     wall = ~tread
-    tone[wall & (d < .215) & (np.mod(u * 12, 1) < .35)] = .46
-    tone[wall & (np.abs(d - .235) < .006)] = .95
-    tone[wall & (np.abs(d - .43) < .008)] = .95
+    tone[wall & (d < .215) & (np.mod(u * 4, 1) < .40)] = .007                  # shoulder lugs
+    for ring, width in ((.235, .006), (.455, .008)):
+        tone[wall & (np.abs(d - ring) < width)] = .060
+    tone[wall & (d > .27) & (d < .42)] = .014
+    for text, centre in (("REVKORA", .29), ("RK-1  195/50", .79)):               # outer sidewall is the upper half
+        # Texels are twice as dense around the wheel as across it, so letters are drawn double width.
+        mask = text_mask(text, 68)
+        mask = mask.reshape(34, 2, -1).mean(1)[::-1]                # V grows towards the hub, so the text is stored upside down
+        mh, mw = mask.shape
+        x, lo = int(centre * w - mw / 2), int((.5 + .345) * h) - mh // 2
+        tone[lo:lo + mh, x:x + mw] = tone[lo:lo + mh, x:x + mw] * (1 - mask) + .50 * mask
     return save(path, np.repeat(tone[..., None], 3, 2))

@@ -316,12 +316,13 @@ namespace Revkora.UI
         private void BuildHud()
         {
             var ui = UiFactory.Canvas("StripUI");
-            var tree = UiFactory.Panel(ui, "Lights", new Rect(0.4f, 0.88f, 0.2f, 0.08f), Brand.Carbon).transform;
+            var tree = UiFactory.Card(ui, "Lights", new Rect(0.4f, 0.88f, 0.2f, 0.08f)).transform;
             for (int i = 0; i < _lights.Length; i++)
-                _lights[i] = UiFactory.Panel(tree, "Light" + i, new Rect(0.04f + i * 0.24f, 0.15f, 0.2f, 0.7f), Brand.Asphalt);
+                _lights[i] = UiFactory.Panel(tree, "Light" + i, new Rect(0.04f + i * 0.24f, 0.1f, 0.2f, 0.8f), Brand.Asphalt);
+            foreach (var light in _lights) UiFactory.Skin(light, "lamp").preserveAspect = true;
             _message = UiFactory.Text(ui, "Message", new Rect(0.25f, 0.68f, 0.5f, 0.17f), 90, Brand.Ice, TextAlignmentOptions.Center, FontStyles.Bold);
 
-            var dash = UiFactory.Panel(ui, "Dash", new Rect(0.28f, 0.03f, 0.44f, 0.22f), Brand.Carbon).transform;
+            var dash = UiFactory.Card(ui, "Dash", new Rect(0.28f, 0.03f, 0.44f, 0.22f)).transform;
             var bar = UiFactory.Panel(dash, "RpmBar", new Rect(0.04f, 0.78f, 0.92f, 0.13f), Brand.Asphalt).transform;
             _rpmFill = UiFactory.Panel(bar, "Fill", new Rect(0, 0, 0, 1), Brand.Orange);
             var band = Brand.Green;
@@ -338,10 +339,10 @@ namespace Revkora.UI
             _torque = UiFactory.Text(dash, "Torque", new Rect(0.78f, 0.08f, 0.18f, 0.3f), 24, Brand.Ice, TextAlignmentOptions.MidlineRight);
 
             _touch = UiFactory.Child(ui, "Touch", new Rect(0, 0, 1, 1)).gameObject;
-            _brakeButton = UiFactory.Hold(_touch.transform, "Brake", new Rect(0.02f, 0.04f, 0.12f, 0.2f), Strings.Get("brake"), (v, t) => _input.TouchBrake(v > 0, t));
-            _throttleButton = UiFactory.Hold(_touch.transform, "Throttle", new Rect(0.86f, 0.04f, 0.12f, 0.36f), Strings.Get("throttle"), _input.TouchThrottle, true);
-            _shiftButton = UiFactory.Hold(_touch.transform, "ShiftUp", new Rect(0.75f, 0.17f, 0.09f, 0.13f), "+", (v, t) => { if (v > 0) _input.Timeline.Shift(t, true); });
-            UiFactory.Hold(_touch.transform, "ShiftDown", new Rect(0.75f, 0.04f, 0.09f, 0.11f), "-", (v, t) => { if (v > 0) _input.Timeline.Shift(t, false); });
+            _brakeButton = UiFactory.Hold(_touch.transform, "Brake", new Rect(0.02f, 0.04f, 0.12f, 0.2f), Strings.Get("brake"), "pedal_brake", (v, t) => _input.TouchBrake(v > 0, t));
+            _throttleButton = UiFactory.Hold(_touch.transform, "Throttle", new Rect(0.86f, 0.04f, 0.12f, 0.36f), Strings.Get("throttle"), "pedal_gas", _input.TouchThrottle, true);
+            _shiftButton = UiFactory.Hold(_touch.transform, "ShiftUp", new Rect(0.75f, 0.17f, 0.09f, 0.13f), null, "paddle_up", (v, t) => { if (v > 0) _input.Timeline.Shift(t, true); });
+            UiFactory.Hold(_touch.transform, "ShiftDown", new Rect(0.75f, 0.04f, 0.09f, 0.11f), null, "paddle_down", (v, t) => { if (v > 0) _input.Timeline.Shift(t, false); });
 
             var startLabel = UiFactory.Button(ui, "Start", new Rect(0.4f, 0.68f, 0.2f, 0.12f), BeginCountdown, true);
             startLabel.text = Strings.Get("start");
@@ -349,12 +350,12 @@ namespace Revkora.UI
             _hint = UiFactory.Text(ui, "Hint", new Rect(0.16f, 0.27f, 0.57f, 0.06f), 28, Brand.Ice, TextAlignmentOptions.Center);
             _hint.text = Strings.Get(Application.isMobilePlatform ? "staging_touch" : "staging");
 
-            _tutorial = UiFactory.Panel(ui, "Tutorial", new Rect(0.2f, 0.67f, 0.6f, 0.18f), Brand.Carbon).gameObject;
+            _tutorial = UiFactory.Card(ui, "Tutorial", new Rect(0.2f, 0.67f, 0.6f, 0.18f)).gameObject;
             _tutorialStep = UiFactory.Text(_tutorial.transform, "Step", new Rect(0.03f, 0.68f, 0.6f, 0.26f), 28, Brand.Orange, style: FontStyles.Bold);
             _tutorialText = UiFactory.Text(_tutorial.transform, "Text", new Rect(0.03f, 0.06f, 0.76f, 0.62f), 38, Brand.Ice);
             UiFactory.Button(_tutorial.transform, "Skip", new Rect(0.82f, 0.18f, 0.155f, 0.64f), SkipTutorial).text = Strings.Get("skip");
 
-            _results = UiFactory.Panel(ui, "Results", new Rect(0.3f, 0.28f, 0.4f, 0.56f), Brand.Carbon).gameObject;
+            _results = UiFactory.Card(ui, "Results", new Rect(0.3f, 0.28f, 0.4f, 0.56f)).gameObject;
             var t = _results.transform;
             _resultTitle = UiFactory.Text(t, "Title", new Rect(0.06f, 0.78f, 0.88f, 0.18f), 60, Brand.Green, TextAlignmentOptions.Center, FontStyles.Bold);
             _resultText = UiFactory.Text(t, "Values", new Rect(0.1f, 0.4f, 0.8f, 0.36f), 38, Brand.Ice);
@@ -362,7 +363,7 @@ namespace Revkora.UI
             _again = UiFactory.Button(t, "Again", new Rect(0.06f, 0.06f, 0.5f, 0.18f), Restart, true);
             UiFactory.Button(t, "Back", new Rect(0.6f, 0.06f, 0.34f, 0.18f), () => SceneManager.LoadScene(SceneNames.Garage)).text = Strings.Get("back");
 
-            _pause = UiFactory.Panel(ui, "Pause", new Rect(0.35f, 0.38f, 0.3f, 0.34f), Brand.Carbon).gameObject;
+            _pause = UiFactory.Card(ui, "Pause", new Rect(0.35f, 0.38f, 0.3f, 0.34f)).gameObject;
             _pauseLabel = UiFactory.Text(_pause.transform, "Title", new Rect(0.06f, 0.55f, 0.88f, 0.35f), 56, Brand.Ice, TextAlignmentOptions.Center, FontStyles.Bold);
             _pauseLabel.text = Strings.Get("paused");
             UiFactory.Button(_pause.transform, "Resume", new Rect(0.15f, 0.12f, 0.7f, 0.32f), () => SetPaused(false), true).text = Strings.Get("resume");

@@ -27,7 +27,7 @@ namespace Revkora.UI
             mark.preserveAspect = true;
             _credits = UiFactory.Text(ui, "Credits", new Rect(0.72f, 0.88f, 0.25f, 0.07f), 40, Brand.Ice, TextAlignmentOptions.MidlineRight, FontStyles.Bold);
 
-            var panel = UiFactory.Panel(ui, "Panel", new Rect(0.68f, 0.06f, 0.29f, 0.78f), Brand.Carbon).transform;
+            var panel = UiFactory.Card(ui, "Panel", new Rect(0.68f, 0.06f, 0.29f, 0.78f)).transform;
             _title = UiFactory.Text(panel, "Title", new Rect(0.06f, 0.89f, 0.88f, 0.09f), 44, Brand.Ice, style: FontStyles.Bold);
             _specs = UiFactory.Text(panel, "Specs", new Rect(0.06f, 0.82f, 0.88f, 0.06f), 24, Brand.Ice);
             _best = UiFactory.Text(panel, "Best", new Rect(0.06f, 0.74f, 0.88f, 0.07f), 30, Brand.Green);
