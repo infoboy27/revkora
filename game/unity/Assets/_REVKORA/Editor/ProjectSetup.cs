@@ -461,6 +461,7 @@ namespace Revkora.Editor
             ColorUtility.TryParseHtmlString(hex, out var color);
             // Values always come from this table, so an edit here also reaches materials that already exist.
             var material = LoadOrCreate(folder + name + ".mat", () => new Material(Shader.Find("Universal Render Pipeline/Lit")));
+            if (name.Contains("paint")) material.shader = Shader.Find("REVKORA/CarPaint");
             material.SetColor("_BaseColor", color);
             material.SetFloat("_Metallic", metallic);
             material.SetFloat("_Smoothness", smoothness);
@@ -1234,7 +1235,7 @@ namespace Revkora.Editor
             // Z = 0 is the start line for the car's origin; the finish is exactly 402.336 m ahead.
             var strip = new GameObject("Strip").transform;
             BuildStripScenery(strip);
-            BuildSceneQuality(camera, new Vector3(0, 0.014f, 330), new Vector2(11.2f, 700), false, 0.55f, 1, 70);
+            BuildSceneQuality(camera, new Vector3(0, 0.014f, 330), new Vector2(11.2f, 700), false, 0.38f, 1, 70);
             Box(strip, "Start Line", new Vector3(0, 0.006f, 0), new Vector3(10, 0.012f, 0.3f), paint);
             BuildDistanceSigns(strip, gantry, accent);
             foreach (int side in new[] { -1, 1 })

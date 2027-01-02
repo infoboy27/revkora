@@ -74,6 +74,10 @@ namespace Revkora.Vehicles
                     mine.SetColor("_BaseColor", PaintColor);
                     mine.SetFloat("_Metallic", look.Finish == PaintFinish.Gloss ? 0.05f : look.Finish == PaintFinish.Matte ? 0.25f : stock.GetFloat("_Metallic"));
                     mine.SetFloat("_Smoothness", look.Finish == PaintFinish.Gloss ? 0.96f : look.Finish == PaintFinish.Matte ? 0.38f : stock.GetFloat("_Smoothness"));
+                    // Only the rich paint of High and Ultra reads these: coat, flakes and the smoothness of the colour below the coat.
+                    mine.SetFloat("_ClearCoatMask", look.Finish == PaintFinish.Matte ? 0 : 1);
+                    mine.SetFloat("_DetailAlbedoMapScale", look.Finish == PaintFinish.Metallic ? 1 : 0);
+                    mine.SetFloat("_DetailNormalMapScale", look.Finish == PaintFinish.Matte ? 0.38f : look.Finish == PaintFinish.Metallic ? 0.84f : 0.9f);
                 }
                 else if (stock.name.Contains("alloy")) mine.SetColor("_BaseColor", look.Rims ?? stock.GetColor("_BaseColor"));
                 else if (stock.name.Contains("flag")) mine.SetTexture("_BaseMap", look.Flag);

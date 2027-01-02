@@ -741,7 +741,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Revkora.Vehicles::Revkora.Vehicles.PartSlot
   slotId: engine
---- !u!1 &475834097235929906
+--- !u!1 &644031980040084549
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -749,9 +749,9 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 1681774956108119651}
-  - component: {fileID: 5815352816384435212}
-  - component: {fileID: 8193533116040324422}
+  - component: {fileID: 5500907313283974964}
+  - component: {fileID: 7360614772490859862}
+  - component: {fileID: 6907749246166349823}
   m_Layer: 0
   m_Name: plate_text
   m_TagString: Untagged
@@ -759,13 +759,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!224 &1681774956108119651
+--- !u!224 &5500907313283974964
 RectTransform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 475834097235929906}
+  m_GameObject: {fileID: 644031980040084549}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: -1.891}
   m_LocalScale: {x: 1, y: 1, z: 1}
@@ -778,13 +778,13 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0.56}
   m_SizeDelta: {x: 0.42, y: 0.138}
   m_Pivot: {x: 0.5, y: 0.5}
---- !u!23 &5815352816384435212
+--- !u!23 &7360614772490859862
 MeshRenderer:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 475834097235929906}
+  m_GameObject: {fileID: 644031980040084549}
   m_Enabled: 1
   m_CastShadows: 0
   m_ReceiveShadows: 0
@@ -827,13 +827,13 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!114 &8193533116040324422
+--- !u!114 &6907749246166349823
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 475834097235929906}
+  m_GameObject: {fileID: 644031980040084549}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 9541d86e2fd84c1d9990edf0852d74ab, type: 3}
@@ -920,7 +920,7 @@ MonoBehaviour:
   _SortingLayerID: 0
   _SortingOrder: 0
   m_hasFontAssetChanged: 0
-  m_renderer: {fileID: 5815352816384435212}
+  m_renderer: {fileID: 7360614772490859862}
   m_maskType: 0
 --- !u!1 &700432692144309971
 GameObject:
@@ -4696,7 +4696,7 @@ Transform:
   - {fileID: 5239937560178774193}
   - {fileID: 431741050542007903}
   - {fileID: 8785249360682279277}
-  - {fileID: 1681774956108119651}
+  - {fileID: 5500907313283974964}
   - {fileID: 4345588698816935928}
   - {fileID: 1695147429752753760}
   m_Father: {fileID: 0}
@@ -4740,7 +4740,7 @@ LODGroup:
     - renderer: {fileID: 1436267168053642485}
     - renderer: {fileID: 1393675892983136954}
     - renderer: {fileID: 1419823604984384409}
-    - renderer: {fileID: 5815352816384435212}
+    - renderer: {fileID: 7360614772490859862}
     - renderer: {fileID: 8843308788696893029}
     - renderer: {fileID: 7396898375981492763}
   - screenRelativeHeight: 0.05
@@ -4768,7 +4768,7 @@ LODGroup:
     - renderer: {fileID: 1436267168053642485}
     - renderer: {fileID: 1393675892983136954}
     - renderer: {fileID: 1419823604984384409}
-    - renderer: {fileID: 5815352816384435212}
+    - renderer: {fileID: 7360614772490859862}
     - renderer: {fileID: 8843308788696893029}
     - renderer: {fileID: 7396898375981492763}
   - screenRelativeHeight: 0.005
@@ -4796,7 +4796,7 @@ LODGroup:
     - renderer: {fileID: 1436267168053642485}
     - renderer: {fileID: 1393675892983136954}
     - renderer: {fileID: 1419823604984384409}
-    - renderer: {fileID: 5815352816384435212}
+    - renderer: {fileID: 7360614772490859862}
     - renderer: {fileID: 8843308788696893029}
     - renderer: {fileID: 7396898375981492763}
   m_Enabled: 1
@@ -4833,7 +4833,7 @@ MonoBehaviour:
   - {fileID: 7396898375981492763}
   plateTexts:
   - {fileID: 6777462705153083307}
-  - {fileID: 8193533116040324422}
+  - {fileID: 6907749246166349823}
   wheelRadius: 0.3
 --- !u!1 &6095942703577091313
 GameObject:

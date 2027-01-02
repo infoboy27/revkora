@@ -174,10 +174,12 @@ The trophy is made by `tools/blender/build_trophy.py` from the corners of the br
 | --- | --- | --- |
 | Low | 75 % render size, no shadows, 1024 px car atlas | Entry-level phones (measured on a BLU B130DL) |
 | Medium | Full size, 2x MSAA, shadows | Mid-range phones (not tested yet) |
-| High | 4x MSAA, HDR glow, modelled shut lines, 2048 px car atlas, quarter-size floor reflection | Strong phones, modest PCs (phones not tested yet) |
+| High | Rich car paint, 4x MSAA, HDR glow, modelled shut lines, 2048 px car atlas, quarter-size floor reflection | Strong phones, modest PCs (phones not tested yet) |
 | Ultra | As High, with sharper reflection, 4096 px shadow map and detail kept further away | Recent flagship phones (not tested yet), PCs with a dedicated GPU |
 
-`DeviceTier` makes the first guess; `PerformanceProfile` steps down when a scene averages under 48 fps and up after a race with GPU time under 6 ms. Limits for devices we have not measured are estimates. `SceneQuality` switches glow and reflection.
+`DeviceTier` makes the first guess; `PerformanceProfile` steps down when a scene averages under 48 fps and up after a race with GPU time under 6 ms. Limits for devices we have not measured are estimates. `SceneQuality` switches paint, glow and reflection.
+
+Car paint uses `Art/Shaders/CarPaint.shader` on every level. Low and Medium compile to the same lighting as URP Lit. High and Ultra turn on `_RVK_RICH_PAINT`: a clear coat that mirrors the lamps sharply, metal flakes fixed to the panel (they fade with distance instead of flickering) and a colour that deepens towards the edges. Metallic finish has coat and flakes, gloss only the coat, matte neither.
 
 Compare looks on a PC: `smoke.ps1 -Quality 0|1|2|3`. Measure speed only on real devices: `smoke-android.ps1 -Quality N -SoakMinutes 1`.
 

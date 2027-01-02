@@ -28,7 +28,7 @@ Material:
     - _Blur: 1
     - _Fade: 70
     - _Round: 0
-    - _Strength: 0.55
+    - _Strength: 0.38
     m_Colors: []
   m_BuildTextureStacks: []
   m_AllowLocking: 1

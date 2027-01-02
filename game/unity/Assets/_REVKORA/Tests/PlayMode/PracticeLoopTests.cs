@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections;
 using System.IO;
 using NUnit.Framework;
@@ -113,6 +114,13 @@ namespace Revkora.Tests.PlayMode
             Click("OpenStyle");
             Click("Paint9");
             Assert.AreNotEqual(stock, style.PaintColor);
+            Material Paint() => style.GetComponentsInChildren<Renderer>(true).SelectMany(r => r.sharedMaterials).First(m => m.name.Contains("paint"));
+            Assert.AreEqual("REVKORA/CarPaint", Paint().shader.name);
+            Assert.IsTrue(Paint().shader.isSupported);
+            Click("Finish2");
+            Assert.AreEqual(0, Paint().GetFloat("_ClearCoatMask"), "matte paint has no coat");
+            Click("Finish0");
+            Assert.AreEqual(1, Paint().GetFloat("_DetailAlbedoMapScale"), "metallic paint has flakes");
 
             Click("TabWheels");
             Click("Wheel1");
