@@ -27,6 +27,14 @@ namespace Revkora.Physics
         public double RedlineRpm;
         public double LimiterRpm;
         public double ShiftDelaySeconds;
+        /// <summary>Rotating inertia released or absorbed while the clutch slips at launch.</summary>
+        public double EngineInertiaKgM2;
+        /// <summary>Time constant for engine speed to fall to the clutch target when launched above it.</summary>
+        public double ClutchReleaseSeconds;
+        /// <summary>Time constant for engine speed to climb to the clutch target when launched below it.</summary>
+        public double ClutchSpoolSeconds;
+        /// <summary>Grip lost per unit of excess drive force, down to SlidingGripFactor.</summary>
+        public double SlipSensitivity;
 
         public void Validate()
         {
@@ -41,11 +49,14 @@ namespace Revkora.Physics
             Positive(TireGrip, nameof(TireGrip));
             Positive(WheelbaseM, nameof(WheelbaseM));
             Positive(IdleRpm, nameof(IdleRpm));
+            Positive(ClutchReleaseSeconds, nameof(ClutchReleaseSeconds));
+            Positive(ClutchSpoolSeconds, nameof(ClutchSpoolSeconds));
             Fraction(DrivetrainEfficiency, nameof(DrivetrainEfficiency));
             Fraction(SlidingGripFactor, nameof(SlidingGripFactor));
             Fraction(DrivenAxleLoad, nameof(DrivenAxleLoad));
-            if (!(CgHeightM >= 0) || !(DragAreaM2 >= 0) || !(RollingResistance >= 0) || !(ShiftDelaySeconds >= 0))
-                throw new ArgumentException("Height, drag, rolling resistance and shift delay must not be negative.");
+            if (!(CgHeightM >= 0) || !(DragAreaM2 >= 0) || !(RollingResistance >= 0) || !(ShiftDelaySeconds >= 0)
+                || !(EngineInertiaKgM2 >= 0) || !(SlipSensitivity >= 0))
+                throw new ArgumentException("Height, drag, rolling resistance, shift delay, inertia and slip sensitivity must not be negative.");
             if (!(IdleRpm < LaunchRpm && LaunchRpm < RedlineRpm && RedlineRpm <= LimiterRpm))
                 throw new ArgumentException("RPM limits must satisfy idle < launch < redline <= limiter.");
         }

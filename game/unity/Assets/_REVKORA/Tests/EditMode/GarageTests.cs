@@ -76,6 +76,43 @@ namespace Revkora.Tests.EditMode
         }
 
         [Test]
+        public void InterruptedSaveRecoversTheFinishedTemporaryFile()
+        {
+            var g = Open();
+            g.RecordRun("a", 17);
+            File.Move(_path, _path + ".tmp");
+            Assert.AreEqual(5100, Open().Credits);
+            File.WriteAllText(_path + ".tmp", "{ half");
+            Assert.DoesNotThrow(() => Open());
+        }
+
+        [Test]
+        public void WinPaysTheWinReward()
+        {
+            var g = Open();
+            g.RecordRun("a", 17, true);
+            Assert.AreEqual(5150, g.Credits);
+        }
+
+        [Test]
+        public void EngineSynthIsAudibleBoundedAndFollowsVolume()
+        {
+            var synth = new Revkora.Audio.EngineSynth(48000);
+            synth.Set(6500, 1, true, 1);
+            synth.Beep(660);
+            synth.Shift();
+            var data = new float[48000];
+            synth.Render(data, 2);
+            Assert.IsTrue(data.All(x => !float.IsNaN(x) && Math.Abs(x) <= 1));
+            Assert.Greater(data.Max(x => Math.Abs(x)), 0.1f);
+            synth.Set(6500, 1, true, 0);
+            synth.Render(new float[48000], 2);
+            var silent = new float[4800];
+            synth.Render(silent, 2);
+            Assert.Less(silent.Max(x => Math.Abs(x)), 1e-3f);
+        }
+
+        [Test]
         public void LedgerRejectsDuplicateKeysAndOverdraft()
         {
             var ledger = new CreditsLedger(new List<LedgerEntry>());

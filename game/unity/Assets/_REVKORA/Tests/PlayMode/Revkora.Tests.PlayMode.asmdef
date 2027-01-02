@@ -11,7 +11,9 @@
     "Revkora.Physics",
     "Revkora.Racing",
     "Revkora.UI",
-    "UnityEngine.TestRunner"
+    "UnityEngine.TestRunner",
+    "Revkora.Audio",
+    "UnityEngine.UI"
   ],
   "includePlatforms": [],
   "autoReferenced": false,

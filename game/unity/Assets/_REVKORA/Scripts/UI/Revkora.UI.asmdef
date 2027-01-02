@@ -12,7 +12,8 @@
     "Revkora.Racing",
     "Unity.TextMeshPro",
     "UnityEngine.UI",
-    "Unity.InputSystem"
+    "Unity.InputSystem",
+    "Revkora.Audio"
   ],
   "noEngineReferences": false,
   "autoReferenced": false

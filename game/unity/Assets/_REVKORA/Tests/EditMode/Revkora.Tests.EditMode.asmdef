@@ -12,7 +12,8 @@
     "Revkora.Racing",
     "Revkora.Blockchain",
     "UnityEngine.TestRunner",
-    "UnityEditor.TestRunner"
+    "UnityEditor.TestRunner",
+    "Revkora.Audio"
   ],
   "includePlatforms": [
     "Editor"

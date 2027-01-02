@@ -29,6 +29,7 @@ namespace Revkora.Vehicles
         public float finalDrive;
         [Range(0.01f, 1)] public float drivetrainEfficiency;
         public float shiftDelaySeconds;
+        public float engineInertiaKgM2 = 0.25f, clutchReleaseSeconds = 0.7f, clutchSpoolSeconds = 0.8f;
 
         [Header("Chassis and tires")]
         public float massKg;
@@ -36,6 +37,7 @@ namespace Revkora.Vehicles
         [Range(0.01f, 1)] public float drivenAxleLoad;
         public float stockTireGrip;
         [Range(0.01f, 1)] public float slidingGripFactor;
+        public float slipSensitivity = 0.25f;
         public float dragAreaM2, rollingResistance;
 
         public VehicleSpec ToSpec()
@@ -52,7 +54,9 @@ namespace Revkora.Vehicles
                 LoadTransferSign = layout == DriveLayout.FrontWheelDrive ? -1 : layout == DriveLayout.RearWheelDrive ? 1 : 0,
                 CgHeightM = cgHeightM, WheelbaseM = wheelbaseM, DragAreaM2 = dragAreaM2,
                 RollingResistance = rollingResistance, IdleRpm = idleRpm, LaunchRpm = launchRpm,
-                RedlineRpm = redlineRpm, LimiterRpm = limiterRpm, ShiftDelaySeconds = shiftDelaySeconds
+                RedlineRpm = redlineRpm, LimiterRpm = limiterRpm, ShiftDelaySeconds = shiftDelaySeconds,
+                EngineInertiaKgM2 = engineInertiaKgM2, ClutchReleaseSeconds = clutchReleaseSeconds,
+                ClutchSpoolSeconds = clutchSpoolSeconds, SlipSensitivity = slipSensitivity
             };
             spec.Validate();
             return spec;

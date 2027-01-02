@@ -25,6 +25,7 @@ namespace Revkora.Garage
     {
         public const long StartingCredits = 5000;
         public const long ValidRunReward = 100;
+        public const long WinReward = 150;
 
         private readonly SaveStore _store;
         private readonly CreditsLedger _ledger;
@@ -69,9 +70,9 @@ namespace Revkora.Garage
         }
 
         /// <summary>Records a valid run once per run id. Returns true when it is a new best.</summary>
-        public bool RecordRun(string runId, double elapsedSeconds)
+        public bool RecordRun(string runId, double elapsedSeconds, bool won = false)
         {
-            if (!(elapsedSeconds > 0) || !_ledger.TryApply("run:" + runId, ValidRunReward, "valid run")) return false;
+            if (!(elapsedSeconds > 0) || !_ledger.TryApply("run:" + runId, won ? WinReward : ValidRunReward, won ? "win" : "valid run")) return false;
             bool best = Data.bestElapsedSeconds <= 0 || elapsedSeconds < Data.bestElapsedSeconds;
             if (best) Data.bestElapsedSeconds = elapsedSeconds;
             Save();

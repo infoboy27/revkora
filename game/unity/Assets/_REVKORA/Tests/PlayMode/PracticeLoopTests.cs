@@ -5,6 +5,7 @@ using Revkora.Physics;
 using Revkora.Racing;
 using Revkora.UI;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
@@ -48,6 +49,59 @@ namespace Revkora.Tests.PlayMode
             Assert.NotNull(GameObject.Find("GarageUI"));
         }
 
+        private static void Touch(string button, int finger, bool down)
+        {
+            var go = GameObject.Find(button);
+            var e = new PointerEventData(EventSystem.current) { pointerId = finger };
+            if (down) ExecuteEvents.Execute(go, e, ExecuteEvents.pointerDownHandler);
+            else ExecuteEvents.Execute(go, e, ExecuteEvents.pointerUpHandler);
+        }
+
+        private static IEnumerator Until(System.Func<bool> done, float seconds)
+        {
+            float limit = Time.realtimeSinceStartup + seconds;
+            while (!done() && Time.realtimeSinceStartup < limit) yield return null;
+            Assert.IsTrue(done(), "timed out");
+        }
+
+        [UnityTest]
+        public IEnumerator TouchPedalsWorkTogetherAndPauseFreezesTheRun()
+        {
+            yield return SceneManager.LoadSceneAsync(SceneNames.Strip);
+            yield return null;
+            var strip = Object.FindFirstObjectByType<StripController>();
+            var sim = strip.Session.Simulation;
+            Touch("Brake", 1, true);
+            Touch("Throttle", 2, true);
+            strip.BeginCountdown();
+            if (strip.Paused) strip.SetPaused(false);
+            yield return Until(() => strip.Session.Phase == RacePhase.Running, 5);
+            Assert.Greater(sim.EngineRpm, 3000);
+            Assert.AreEqual(0, sim.DistanceM);
+
+            Touch("Brake", 1, false);
+            yield return Until(() => sim.DistanceM > 3, 5);
+            Touch("Throttle", 3, true);
+            Touch("Throttle", 2, false);
+            yield return Until(() => sim.DistanceM > 8, 5);
+            Assert.Greater(sim.EngineTorqueNm, 0);
+            Touch("ShiftUp", 4, true);
+            Touch("ShiftUp", 4, false);
+            yield return Until(() => sim.Gear == 2, 2);
+
+            strip.SetPaused(true);
+            double distance = sim.DistanceM, clock = strip.Session.ElapsedSeconds;
+            yield return new WaitForSecondsRealtime(0.3f);
+            Assert.AreEqual(distance, sim.DistanceM);
+            Assert.AreEqual(clock, strip.Session.ElapsedSeconds);
+            strip.SetPaused(false);
+            yield return Until(() => sim.DistanceM > distance, 2);
+
+            GameObject.Find("Throttle").GetComponent<HoldButton>().Release();
+            yield return new WaitForSecondsRealtime(0.1f);
+            Assert.AreEqual(0, sim.EngineTorqueNm);
+        }
+
         [UnityTest]
         public IEnumerator FullRunFinishesRewardsAndRestarts()
         {
@@ -55,14 +109,16 @@ namespace Revkora.Tests.PlayMode
             yield return null;
             var strip = Object.FindFirstObjectByType<StripController>();
             strip.InputOverride = () => strip.Session.Phase == RacePhase.Running
-                ? new DriveInput { Throttle = 1, ShiftUp = strip.Session.Simulation.EngineRpm >= 6500 } : default;
+                ? (new DriveInput { Throttle = 1, ShiftUp = strip.Session.Simulation.EngineRpm >= 6500 }, false)
+                : (new DriveInput { Throttle = 0.28 }, true);
             strip.BeginCountdown();
             Time.timeScale = 8;
             float limit = Time.realtimeSinceStartup + 30;
             while (strip.Session.Phase != RacePhase.Finished && Time.realtimeSinceStartup < limit) yield return null;
             yield return null;
             Assert.AreEqual(RacePhase.Finished, strip.Session.Phase);
-            Assert.AreEqual(5100, GameSession.Garage.Credits);
+            Assert.NotNull(strip.RivalResult);
+            Assert.AreEqual(RivalDriver.PlayerWins(strip.Session.Result, strip.RivalResult) ? 5150 : 5100, GameSession.Garage.Credits);
             Assert.AreEqual(strip.Session.Result.ElapsedSeconds, GameSession.Garage.Data.bestElapsedSeconds);
             Assert.NotNull(GameObject.Find("Results"));
             strip.Restart();

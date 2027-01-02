@@ -16,7 +16,7 @@ namespace Revkora.UI
         [SerializeField] private Transform turntable;
         [SerializeField] private Sprite logo;
 
-        private TextMeshProUGUI _title, _credits, _best, _specs, _drive, _tire, _shift, _language, _race;
+        private TextMeshProUGUI _title, _credits, _best, _specs, _drive, _tire, _shift, _language, _volume, _race;
 
         private void Start()
         {
@@ -36,7 +36,8 @@ namespace Revkora.UI
             UiFactory.Button(panel, "DriveUp", new Rect(0.78f, 0.61f, 0.16f, 0.1f), () => StepDrive(1)).text = "+";
             _tire = UiFactory.Button(panel, "Tire", new Rect(0.06f, 0.48f, 0.88f, 0.1f), ToggleTire);
             _shift = UiFactory.Button(panel, "Shift", new Rect(0.06f, 0.36f, 0.88f, 0.1f), ToggleShift);
-            _language = UiFactory.Button(panel, "Language", new Rect(0.06f, 0.24f, 0.88f, 0.1f), ToggleLanguage);
+            _language = UiFactory.Button(panel, "Language", new Rect(0.06f, 0.24f, 0.42f, 0.1f), ToggleLanguage);
+            _volume = UiFactory.Button(panel, "Volume", new Rect(0.52f, 0.24f, 0.42f, 0.1f), CycleVolume);
             _race = UiFactory.Button(panel, "Race", new Rect(0.06f, 0.04f, 0.88f, 0.16f), () => SceneManager.LoadScene(SceneNames.Strip), true);
             Refresh();
         }
@@ -71,6 +72,14 @@ namespace Revkora.UI
             Refresh();
         }
 
+        private void CycleVolume()
+        {
+            var d = GameSession.Garage.Data;
+            d.volume = d.volume > 0.9f ? 0 : d.volume > 0.6f ? 1 : d.volume > 0.1f ? 0.7f : 0.35f;
+            GameSession.Garage.Save();
+            Refresh();
+        }
+
         private void Refresh()
         {
             var g = GameSession.Garage;
@@ -83,6 +92,7 @@ namespace Revkora.UI
                 : Strings.Get(g.Data.equippedTire == sportTire.id ? "tire_sport" : "tire_stock");
             _shift.text = Strings.Get(g.Data.automaticShift ? "auto" : "manual");
             _language.text = Strings.Get("language");
+            _volume.text = Strings.Get("volume", Mathf.RoundToInt(g.Data.volume * 100));
             _race.text = Strings.Get("race");
         }
     }

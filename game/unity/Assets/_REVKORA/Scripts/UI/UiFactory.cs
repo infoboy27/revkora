@@ -93,8 +93,21 @@ namespace Revkora.UI
     public sealed class HoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     {
         public Action<bool> Changed;
-        public void OnPointerDown(PointerEventData e) => Changed?.Invoke(true);
-        public void OnPointerUp(PointerEventData e) => Changed?.Invoke(false);
-        private void OnDisable() => Changed?.Invoke(false);
+        private readonly System.Collections.Generic.HashSet<int> _pointers = new System.Collections.Generic.HashSet<int>();
+
+        // Tracks each finger, so lifting one of two on the same pedal does not release it.
+        public void OnPointerDown(PointerEventData e) { if (_pointers.Add(e.pointerId) && _pointers.Count == 1) Changed?.Invoke(true); }
+        public void OnPointerUp(PointerEventData e) { if (_pointers.Remove(e.pointerId) && _pointers.Count == 0) Changed?.Invoke(false); }
+
+        // A call or notification can swallow the finger-up event and leave a pedal stuck.
+        private void OnApplicationFocus(bool focused) { if (!focused) Release(); }
+        private void OnApplicationPause(bool paused) { if (paused) Release(); }
+        private void OnDisable() => Release();
+
+        public void Release()
+        {
+            _pointers.Clear();
+            Changed?.Invoke(false);
+        }
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using Revkora.Audio;
 using Revkora.Core;
 using Revkora.Physics;
 using Revkora.Racing;
@@ -13,7 +14,8 @@ namespace Revkora.UI
     /// <summary>Feeds fixed ticks to RaceSession and presents the result. Frame rate never changes timing.</summary>
     public sealed class StripController : MonoBehaviour
     {
-        private const double MaxFrameSeconds = 0.25;
+        private const float RivalLaneX = -2.4f;
+        private const int RivalColorSlots = 8;
 
         [SerializeField] private VehicleDefinition vehicle;
         [SerializeField] private TireDefinition sportTire;
@@ -23,40 +25,91 @@ namespace Revkora.UI
 
         private DriverInput _input;
         private VehicleVisual _visual;
-        private double _accumulator, _previousDistance;
-        private bool _shiftUp, _shiftDown;
+        private readonly FixedTickClock _clock = new FixedTickClock();
+        private double _previousDistance, _previousRivalDistance;
+        private bool _shiftUp, _shiftDown, _paused;
+        private float _throttle;
+        private int _shownLights, _shownGear = 1, _rivalSeed;
+        private RivalDriver _rival;
+        private Transform _rivalAnchor;
+        private VehicleVisual _rivalVisual;
+        private CarAudio _audio;
         private string _runId;
         private RacePhase _shownPhase = (RacePhase)(-1);
 
-        private TextMeshProUGUI _speed, _gear, _rpm, _timer, _message, _hint, _torque, _resultText, _resultTitle, _reward;
+        private TextMeshProUGUI _speed, _gear, _rpm, _timer, _message, _hint, _torque, _resultText, _resultTitle, _reward, _pauseLabel;
         private Image _rpmFill;
-        private GameObject _start, _touch, _results;
+        private GameObject _start, _touch, _results, _pause;
         private readonly Image[] _lights = new Image[RaceSession.CountdownLights + 1];
 
         public RaceSession Session { get; private set; }
-        /// <summary>Automated tests replace player input through this hook.</summary>
-        public Func<DriveInput> InputOverride { get; set; }
+        public bool Paused => _paused;
+        public RaceResult RivalResult { get; private set; }
+        /// <summary>Automated runs replace player input and the launch brake through this hook.</summary>
+        public Func<(DriveInput drive, bool brake)> InputOverride { get; set; }
 
         private void Start()
         {
             Session = new RaceSession(GameSession.TunedSpec(vehicle, sportTire));
             _input = new DriverInput();
             _visual = Instantiate(vehicle.prefab, carAnchor, false).GetComponent<VehicleVisual>();
-            _runId = Guid.NewGuid().ToString("N");
+            _rivalAnchor = new GameObject("Rival Anchor").transform;
+            _rivalAnchor.position = new Vector3(RivalLaneX, 0, 0);
+            _rivalVisual = Instantiate(vehicle.prefab, _rivalAnchor, false).GetComponent<VehicleVisual>();
+            PaintRival();
+            _audio = new GameObject("Car Audio", typeof(AudioSource)).AddComponent<CarAudio>();
+            NewRun();
             BuildHud();
             Present();
         }
 
         private void OnDestroy() => _input?.Dispose();
 
-        public void BeginCountdown() => Session.StartCountdown();
+        public void BeginCountdown()
+        {
+            if (_paused || Session.Phase != RacePhase.Staging) return;
+            Session.StartCountdown();
+            _rival.Session.StartCountdown();
+        }
+
+        private void NewRun()
+        {
+            _runId = Guid.NewGuid().ToString("N");
+            _rivalSeed = UnityEngine.Random.Range(0, int.MaxValue);
+            // The rival drives the stock car; tuning is the player's advantage in this sandbox.
+            _rival = new RivalDriver(vehicle.ToSpec(), _rivalSeed);
+            RivalResult = null;
+            _clock.Reset();
+            _previousDistance = _previousRivalDistance = 0;
+            _shiftUp = _shiftDown = false;
+        }
+
+        private void PaintRival()
+        {
+            var block = new MaterialPropertyBlock();
+            block.SetColor("_BaseColor", Brand.Orange);
+            foreach (var r in _rivalVisual.GetComponentsInChildren<Renderer>(true))
+                for (int i = 0; i < Mathf.Min(RivalColorSlots, r.sharedMaterials.Length); i++)
+                    if (r.sharedMaterials[i] != null && r.sharedMaterials[i].name.Contains("paint")) r.SetPropertyBlock(block, i);
+        }
+
+        /// <summary>Freezes car and clock together. Losing focus or a long stall must not decide a race.</summary>
+        public void SetPaused(bool paused)
+        {
+            if (paused && Session.Phase != RacePhase.Countdown && Session.Phase != RacePhase.Running) return;
+            _paused = paused;
+            _pause.SetActive(paused);
+            _shiftUp = _shiftDown = false;
+        }
+
+        private void OnApplicationFocus(bool focused) { if (!focused && Session != null && InputOverride == null) SetPaused(true); }
+        private void OnApplicationPause(bool paused) { if (paused && Session != null && InputOverride == null) SetPaused(true); }
 
         public void Restart()
         {
+            SetPaused(false);
             Session.Restart();
-            _runId = Guid.NewGuid().ToString("N");
-            _accumulator = _previousDistance = 0;
-            _shiftUp = _shiftDown = false;
+            NewRun();
         }
 
         private void Update()
@@ -65,38 +118,49 @@ namespace Revkora.UI
             _shiftDown |= _input.ShiftDownPressed;
             if (_input.ConfirmPressed)
             {
-                if (Session.Phase == RacePhase.Staging) BeginCountdown();
+                if (_paused) SetPaused(false);
+                else if (Session.Phase == RacePhase.Staging) BeginCountdown();
                 else if (Session.Phase == RacePhase.Finished || Session.Phase == RacePhase.FalseStart) Restart();
             }
 
-            _accumulator += Math.Min(Time.deltaTime, MaxFrameSeconds);
-            while (_accumulator >= DragSimulation.TickSeconds)
+            // Unscaled time is not clamped by Time.maximumDeltaTime, so slow frames are not silently shortened.
+            int ticks = _paused ? 0 : _clock.Advance(Time.unscaledDeltaTime * Time.timeScale);
+            if (ticks < 0) { SetPaused(true); ticks = 0; }
+            for (int i = 0; i < ticks; i++)
             {
-                _accumulator -= DragSimulation.TickSeconds;
                 _previousDistance = Session.Simulation.DistanceM;
-                Session.Tick(ReadInput(), InputOverride == null && _input.Brake);
+                _previousRivalDistance = _rival.Session.Simulation.DistanceM;
+                var (drive, brake) = ReadInput();
+                _throttle = (float)drive.Throttle;
+                Session.Tick(drive, brake);
+                _rival.Tick();
                 _shiftUp = _shiftDown = false;
             }
             Present();
         }
 
-        private DriveInput ReadInput()
+        private (DriveInput, bool) ReadInput()
         {
             if (InputOverride != null) return InputOverride();
             var spec = vehicle;
             bool auto = GameSession.Garage.Data.automaticShift && Session.Phase == RacePhase.Running
                 && !Session.Simulation.IsShifting && Session.Simulation.EngineRpm >= spec.redlineRpm;
-            return new DriveInput { Throttle = _input.Throttle, ShiftUp = _shiftUp || auto, ShiftDown = _shiftDown };
+            return (new DriveInput { Throttle = _input.Throttle, ShiftUp = _shiftUp || auto, ShiftDown = _shiftDown }, _input.Brake);
         }
 
         private void Present()
         {
             var sim = Session.Simulation;
-            float alpha = (float)(_accumulator / DragSimulation.TickSeconds);
+            float alpha = (float)_clock.Alpha;
             float z = Session.Phase == RacePhase.Running
                 ? Mathf.Lerp((float)_previousDistance, (float)sim.DistanceM, alpha) : (float)sim.DistanceM;
             carAnchor.localPosition = new Vector3(carAnchor.localPosition.x, 0, z);
             _visual.SetDistance(z);
+            var rivalSim = _rival.Session.Simulation;
+            float rz = Mathf.Lerp((float)_previousRivalDistance, (float)rivalSim.DistanceM, alpha);
+            _rivalAnchor.localPosition = new Vector3(RivalLaneX, 0, rz);
+            _rivalVisual.SetDistance(rz);
+            PresentAudio(sim);
             raceCamera.transform.position = carAnchor.position + cameraOffset;
             raceCamera.transform.LookAt(carAnchor.position + new Vector3(0, 0.8f, 1.5f));
 
@@ -123,6 +187,17 @@ namespace Revkora.UI
             if (Session.Phase != _shownPhase) PhaseChanged();
         }
 
+        private void PresentAudio(DragSimulation sim)
+        {
+            bool ended = Session.Phase == RacePhase.Finished || Session.Phase == RacePhase.FalseStart;
+            _audio.Synth.Set(ended ? vehicle.idleRpm : (float)sim.EngineRpm, ended || sim.IsShifting ? 0 : _throttle,
+                !ended && sim.WheelSpin, _paused ? 0 : GameSession.Garage.Data.volume);
+            if (Session.LightsLit > _shownLights) _audio.Synth.Beep(660);
+            _shownLights = Session.LightsLit;
+            if (sim.Gear != _shownGear && Session.Phase == RacePhase.Running) _audio.Synth.Shift();
+            _shownGear = sim.Gear;
+        }
+
         private void PhaseChanged()
         {
             _shownPhase = Session.Phase;
@@ -132,8 +207,10 @@ namespace Revkora.UI
             _touch.SetActive(!ended);
             _results.SetActive(ended);
             if (_shownPhase == RacePhase.Staging || ended) _message.text = "";
+            if (_shownPhase == RacePhase.Running) _audio.Synth.Beep(1320);
             if (_shownPhase == RacePhase.FalseStart)
             {
+                _audio.Synth.Beep(220);
                 _resultTitle.text = Strings.Get("false_start");
                 _resultTitle.color = Brand.Red;
                 _resultText.text = _reward.text = "";
@@ -141,12 +218,16 @@ namespace Revkora.UI
             if (_shownPhase != RacePhase.Finished) return;
 
             var r = Session.Result;
-            bool best = GameSession.Garage.RecordRun(_runId, r.ElapsedSeconds);
-            _resultTitle.text = Strings.Get(best ? "record" : "finish");
-            _resultTitle.color = Brand.Green;
+            RivalResult = RivalDriver.Simulate(vehicle.ToSpec(), _rivalSeed);
+            bool won = RivalDriver.PlayerWins(r, RivalResult);
+            bool best = GameSession.Garage.RecordRun(_runId, r.ElapsedSeconds, won);
+            _resultTitle.text = Strings.Get(won ? "win" : "lose");
+            _resultTitle.color = won ? Brand.Green : Brand.Red;
             _resultText.text = Strings.Get("result", Strings.Time(r.ElapsedSeconds),
-                r.ReactionSeconds.ToString("0.000") + " s", r.TrapSpeedMps * Units.MpsToKmh);
-            _reward.text = Strings.Get("reward", Garage.GarageService.ValidRunReward);
+                r.ReactionSeconds.ToString("0.000") + " s", r.TrapSpeedMps * Units.MpsToKmh)
+                + "\n" + Strings.Get("rival", Strings.Time(RivalResult.ElapsedSeconds), RivalResult.ReactionSeconds.ToString("0.000"));
+            _reward.text = Strings.Get("reward", won ? Garage.GarageService.WinReward : Garage.GarageService.ValidRunReward)
+                + (best ? "   " + Strings.Get("record") : "");
         }
 
         private void BuildHud()
@@ -186,6 +267,12 @@ namespace Revkora.UI
             _reward = UiFactory.Text(t, "Reward", new Rect(0.1f, 0.28f, 0.8f, 0.1f), 34, Brand.Orange);
             UiFactory.Button(t, "Again", new Rect(0.06f, 0.06f, 0.5f, 0.18f), Restart, true).text = Strings.Get("restart");
             UiFactory.Button(t, "Back", new Rect(0.6f, 0.06f, 0.34f, 0.18f), () => SceneManager.LoadScene(SceneNames.Garage)).text = Strings.Get("back");
+
+            _pause = UiFactory.Panel(ui, "Pause", new Rect(0.35f, 0.38f, 0.3f, 0.34f), Brand.Carbon).gameObject;
+            _pauseLabel = UiFactory.Text(_pause.transform, "Title", new Rect(0.06f, 0.55f, 0.88f, 0.35f), 56, Brand.Ice, TextAlignmentOptions.Center, FontStyles.Bold);
+            _pauseLabel.text = Strings.Get("paused");
+            UiFactory.Button(_pause.transform, "Resume", new Rect(0.15f, 0.12f, 0.7f, 0.32f), () => SetPaused(false), true).text = Strings.Get("resume");
+            _pause.SetActive(false);
         }
     }
 }

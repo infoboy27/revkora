@@ -160,6 +160,70 @@ namespace Revkora.Tests.EditMode
             Assert.AreEqual(RacePhase.Staging, race.Phase);
         }
 
+        private static double LaunchFrom(VehicleSpec spec, double rpm)
+        {
+            var race = new RaceSession(spec);
+            double throttle = (rpm - spec.IdleRpm) / (spec.RedlineRpm - spec.IdleRpm);
+            race.StartCountdown();
+            while (race.Phase == RacePhase.Countdown) race.Tick(new DriveInput { Throttle = throttle }, true);
+            Assert.AreEqual(rpm, race.Simulation.EngineRpm, 5);
+            while (race.Phase == RacePhase.Running) race.Tick(Drive(race.Simulation, 6500), false);
+            return race.Result.ElapsedSeconds;
+        }
+
+        [Test]
+        public void LaunchRpmDecidesTheStart()
+        {
+            double bog = LaunchFrom(_spec, 900), good = LaunchFrom(_spec, 2500), burn = LaunchFrom(_spec, 6600);
+            TestContext.WriteLine($"launch 900: {bog:0.000}  2500: {good:0.000}  6600: {burn:0.000}");
+            Assert.Less(good, bog - 0.1);
+            Assert.Less(good, burn - 0.3);
+        }
+
+        [Test]
+        public void FirstLaunchTickContinuesFromStagedRpm()
+        {
+            var s = new DragSimulation(_spec);
+            for (int i = 0; i < 120; i++) s.StepStaged(1);
+            double staged = s.EngineRpm;
+            s.Step(new DriveInput { Throttle = 1 });
+            Assert.AreEqual(staged, s.EngineRpm, 200);
+            Assert.IsTrue(s.WheelSpin);
+        }
+
+        [Test]
+        public void ClockKeepsSlowFramesAndRejectsSuspensions()
+        {
+            foreach (double frame in new[] { 1 / 144.0, 1 / 30.0, 0.4, 1.0 })
+            {
+                var clock = new FixedTickClock();
+                int ticks = 0, frames = (int)Math.Round(12 / frame);
+                for (int i = 0; i < frames; i++) ticks += clock.Advance(frame);
+                Assert.AreEqual(720, ticks, 1, "frame " + frame);
+            }
+            var c = new FixedTickClock();
+            Assert.AreEqual(-1, c.Advance(30));
+            Assert.AreEqual(1, c.Advance(0.02));
+        }
+
+        [Test]
+        public void RivalIsRepeatableFairAndBeatable()
+        {
+            double best = LaunchFrom(_spec, 2500), fastest = double.MaxValue, slowest = 0;
+            for (int seed = 0; seed < 40; seed++)
+            {
+                var a = RivalDriver.Simulate(_spec, seed);
+                Assert.AreEqual(a.ElapsedSeconds, RivalDriver.Simulate(_spec, seed).ElapsedSeconds);
+                Assert.That(a.ReactionSeconds, Is.InRange(0.24, 0.52));
+                fastest = Math.Min(fastest, a.ElapsedSeconds);
+                slowest = Math.Max(slowest, a.ElapsedSeconds);
+            }
+            TestContext.WriteLine($"rival ET {fastest:0.000} - {slowest:0.000}, good player {best:0.000}");
+            Assert.Greater(slowest, fastest);
+            Assert.Less(best, fastest + 0.05);
+            Assert.IsTrue(RivalDriver.PlayerWins(new RaceResult { ElapsedSeconds = 17, ReactionSeconds = 0.1 }, new RaceResult { ElapsedSeconds = 16.9, ReactionSeconds = 0.4 }));
+        }
+
         [Test]
         public void ReactionIsMeasuredSeparatelyFromElapsedTime()
         {

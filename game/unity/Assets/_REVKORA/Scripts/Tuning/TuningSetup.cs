@@ -27,7 +27,9 @@ namespace Revkora.Tuning
                 LoadTransferSign = s.LoadTransferSign, CgHeightM = s.CgHeightM, WheelbaseM = s.WheelbaseM,
                 DragAreaM2 = s.DragAreaM2, RollingResistance = s.RollingResistance,
                 IdleRpm = s.IdleRpm, LaunchRpm = s.LaunchRpm, RedlineRpm = s.RedlineRpm, LimiterRpm = s.LimiterRpm,
-                ShiftDelaySeconds = s.ShiftDelaySeconds
+                ShiftDelaySeconds = s.ShiftDelaySeconds, EngineInertiaKgM2 = s.EngineInertiaKgM2,
+                ClutchReleaseSeconds = s.ClutchReleaseSeconds, ClutchSpoolSeconds = s.ClutchSpoolSeconds,
+                SlipSensitivity = s.SlipSensitivity
             };
         }
     }
