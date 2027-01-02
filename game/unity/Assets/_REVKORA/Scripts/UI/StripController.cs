@@ -253,10 +253,10 @@ namespace Revkora.UI
             UiFactory.Hold(_touch.transform, "ShiftUp", new Rect(0.75f, 0.17f, 0.09f, 0.13f), "+", (v, t) => { if (v > 0) _input.Timeline.Shift(t, true); });
             UiFactory.Hold(_touch.transform, "ShiftDown", new Rect(0.75f, 0.04f, 0.09f, 0.11f), "-", (v, t) => { if (v > 0) _input.Timeline.Shift(t, false); });
 
-            var startLabel = UiFactory.Button(ui, "Start", new Rect(0.4f, 0.4f, 0.2f, 0.12f), BeginCountdown, true);
+            var startLabel = UiFactory.Button(ui, "Start", new Rect(0.4f, 0.68f, 0.2f, 0.12f), BeginCountdown, true);
             startLabel.text = Strings.Get("start");
             _start = startLabel.transform.parent.gameObject;
-            _hint = UiFactory.Text(ui, "Hint", new Rect(0.15f, 0.27f, 0.7f, 0.06f), 28, Brand.Ice, TextAlignmentOptions.Center);
+            _hint = UiFactory.Text(ui, "Hint", new Rect(0.16f, 0.27f, 0.57f, 0.06f), 28, Brand.Ice, TextAlignmentOptions.Center);
             _hint.text = Strings.Get("staging");
 
             _results = UiFactory.Panel(ui, "Results", new Rect(0.3f, 0.28f, 0.4f, 0.56f), Brand.Carbon).gameObject;
