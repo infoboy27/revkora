@@ -155,3 +155,6 @@ steps are ours, scaled to these cars. The official rulebook PDF could not be rea
 
 ## Car looks
 `VehicleStyle` on each car prefab applies a `CarLook`: paint and finish, wheel design and colour, plate text and flag. Choices live in `StyleOptions`; per-car values in `CarSave`, the flag and bought wheels in `SaveData`. Wheel designs come from `build_car.py --wheels`, drawn at 0.30 m and scaled to each car. `ProjectSetup.Dress` sets where plates and door flags sit; the door flag is draped over the body mesh, so regenerate the prefabs after changing a body. To add a flag, add its function to `build_flags.py`, its id to `StyleOptions.Flags` and its name to `Strings`. Flags that need a coat of arms (Mexico, Brazil, Ecuador and others) are not included yet.
+
+## Cups
+`Cup` (Racing) rebuilds the whole bracket from class, player time and seed, so `CupSave` stores only those plus the round. Rivals come from the normal `Matchmaker`; later rounds only raise driver skill. `GarageService` owns entry, the setup lock, the settlement of each round and the trophies. Changing vehicle data, parts or matchmaking changes the rivals of a cup already in progress.

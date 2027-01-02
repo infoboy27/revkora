@@ -111,14 +111,14 @@ namespace Revkora.Garage
         public bool TryBuy(PartSpec part)
         {
             if (part.priceCredits < 0) throw new ArgumentOutOfRangeException(nameof(part));
-            if (!OwnsSelected || Owns(part.id) || !_ledger.TryApply("buy:" + Key(part.id), -part.priceCredits, "part purchase")) return false;
+            if (!OwnsSelected || SetupLocked || Owns(part.id) || !_ledger.TryApply("buy:" + Key(part.id), -part.priceCredits, "part purchase")) return false;
             _inventory.Grant(Key(part.id));
             return Equip(part);
         }
 
         public bool Equip(PartSpec part)
         {
-            if (!Owns(part.id)) return false;
+            if (SetupLocked || !Owns(part.id)) return false;
             Remove(part.slot);
             Car.equippedParts.Add(part.id);
             Save();
@@ -128,6 +128,7 @@ namespace Revkora.Garage
         /// <summary>Back to the stock component. The part stays owned.</summary>
         public void Unequip(UpgradeSlot slot)
         {
+            if (SetupLocked) return;
             Remove(slot);
             Save();
         }
@@ -165,8 +166,53 @@ namespace Revkora.Garage
 
         public void SetFinalDrive(double scale)
         {
+            if (SetupLocked) return;
             Car.finalDriveScale = (float)TuningSetup.ClampFinalDrive(scale);
             Save();
+        }
+
+        public bool InCup => Data.cup.carId != "";
+        /// <summary>A car keeps the same parts and gearing for the whole cup.</summary>
+        public bool SetupLocked => InCup && Data.cup.carId == Car.id;
+
+        /// <summary>Enters the selected car. Entry is free; there is one cup at a time.</summary>
+        public bool EnterCup(int raceClass, int tier, double seconds, int seed)
+        {
+            if (!OwnsSelected || InCup) return false;
+            Data.cup = new CupSave { carId = Car.id, id = Guid.NewGuid().ToString("N"), raceClass = raceClass, tier = tier, seconds = seconds, seed = seed };
+            Save();
+            return true;
+        }
+
+        public void LeaveCup()
+        {
+            Data.cup = new CupSave();
+            Save();
+        }
+
+        /// <summary>Any car has won this cup before.</summary>
+        public bool WonCup(int raceClass, int tier) => Data.cars.Exists(c => c.trophies.Exists(t => t.raceClass == raceClass && t.tier == tier));
+
+        /// <summary>Settles one round. A loss ends the cup; the last win gives the car its trophy. Repeated calls change nothing.</summary>
+        public bool FinishCupRound(string cupId, int round, bool won, int rounds, long prize)
+        {
+            var cup = Data.cup;
+            if (!InCup || cup.id != cupId || cup.round != round) return false;
+            if (won && ++cup.round < rounds) { Save(); return false; }
+            Data.cup = new CupSave();
+            if (won)
+            {
+                _ledger.TryApply("cup:" + cupId, prize, "cup title");
+                var trophies = Data.cars.Find(c => c.id == cup.carId).trophies;
+                var trophy = trophies.Find(t => t.raceClass == cup.raceClass && t.tier == cup.tier) ?? new TrophySave { raceClass = cup.raceClass, tier = cup.tier };
+                trophy.count++;
+                trophy.lastWon = DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                // Newest last.
+                trophies.Remove(trophy);
+                trophies.Add(trophy);
+            }
+            Save();
+            return won;
         }
 
         /// <summary>Records a valid run once per run id. Returns true when it is a new best.</summary>

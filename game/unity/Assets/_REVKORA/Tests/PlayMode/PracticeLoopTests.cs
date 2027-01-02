@@ -139,10 +139,64 @@ namespace Revkora.Tests.PlayMode
             yield return null;
             style = GameObject.Find("Car Anchor").GetComponentInChildren<Revkora.Vehicles.VehicleStyle>();
             Assert.AreEqual(("JFM-27", paint), (style.PlateText, style.PaintColor));
+            Rect Area(string name)
+            {
+                var c = new Vector3[4];
+                ((RectTransform)GameObject.Find(name).transform).GetWorldCorners(c);
+                return Rect.MinMaxRect(c[0].x, c[0].y, c[2].x, c[2].y);
+            }
+            foreach (var other in new[] { "Dash", "Brake" }) Assert.IsFalse(Area("Tachometer").Overlaps(Area(other)), other + " under the tachometer");
             Assert.AreNotEqual(factory, Tire());
             var rival = GameObject.Find("Rival Anchor").GetComponentInChildren<Revkora.Vehicles.VehicleStyle>();
             Assert.IsTrue(rival.FlagShown);
             Assert.AreNotEqual(style.PlateText, rival.PlateText);
+        }
+
+        [UnityTest]
+        public IEnumerator CupRunsFromEntryToTheNextRoundOrBackToTheGarage()
+        {
+            yield return SceneManager.LoadSceneAsync(SceneNames.Garage);
+            yield return null;
+            void Click(string name) => GameObject.Find(name).GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            Assert.IsNull(GameObject.Find("Trophy Shelf"));
+            Click("OpenCup");
+            Click("CupRace");
+            Assert.IsTrue(GameSession.Garage.InCup);
+            Assert.NotNull(GameObject.Find("Slot0_7"));
+            Click("CloseCup");
+            Assert.IsFalse(GameObject.Find("OpenUpgrades").GetComponent<UnityEngine.UI.Button>().interactable);
+            Click("OpenCup");
+            Click("CupRace");
+            yield return Until(() => SceneManager.GetActiveScene().name == SceneNames.Strip, 5);
+            yield return null;
+            var strip = Object.FindFirstObjectByType<StripController>();
+            Assert.AreEqual(GameSession.Cup.Opponent(0).Seed, strip.Rival.Seed);
+            strip.InputOverride = () => strip.Session.Phase == RacePhase.Running
+                ? (new DriveInput { Throttle = 1, ShiftUp = strip.Session.Simulation.EngineRpm >= 6500 }, false) : (new DriveInput { Throttle = 0.28 }, true);
+            strip.BeginCountdown();
+            Time.timeScale = 8;
+            yield return Until(() => strip.Session.Phase == RacePhase.Finished, 20);
+            yield return null;
+            Time.timeScale = 1;
+            bool won = strip.Outcome.Value.playerWins;
+            Assert.AreEqual(won, GameSession.Garage.InCup);
+            if (won)
+            {
+                strip.Restart();
+                yield return null;
+                Assert.AreEqual(GameSession.Cup.Opponent(1).Seed, strip.Rival.Seed);
+                // Accelerating without the brake is a false start, and that ends the cup.
+                strip.InputOverride = () => (new DriveInput { Throttle = 1 }, false);
+                strip.BeginCountdown();
+                yield return Until(() => strip.Session.Phase == RacePhase.FalseStart, 5);
+                yield return null;
+            }
+            if (!GameSession.Garage.InCup)
+            {
+                Assert.IsNull(GameObject.Find("Back"));
+                Click("Again");
+                yield return Until(() => SceneManager.GetActiveScene().name == SceneNames.Garage, 5);
+            }
         }
 
         private static void Touch(string button, int finger, bool down, float height = 0.9f)

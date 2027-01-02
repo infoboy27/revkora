@@ -223,6 +223,7 @@ namespace Revkora.UI
             yield return Shot("5-results");
             var result = strip.Session.Result;
             var outcome = strip.Outcome;
+            string firstRival = strip.Rival.Car.Id;
             double rivalEt = strip.RivalResult?.ElapsedSeconds ?? 0;
             // Second race: a test drive of the coupe with dial-ins and a handicap start.
             GameSession.Garage.SelectCar("kairo_r6");
@@ -248,9 +249,48 @@ namespace Revkora.UI
             if (strip.Session.Result == null) _errors++;
             strip.Restart();
             yield return null;
-            bool ok = tutorial && upgrades && result != null && _errors == 0 && strip.Session.Phase == RacePhase.Staging && GameSession.Garage.Credits >= credits + 100 && outcome != null;
+            bool staged = strip.Session.Phase == RacePhase.Staging;
+            // Cup: enter, look at the bracket, race one round and see the trophy shelf.
+            GameSession.Garage.SelectCar("kairo_c1");
+            GameSession.Garage.Data.raceClass = (int)RaceClass.Street;
+            yield return SceneManager.LoadSceneAsync(SceneNames.Garage);
+            yield return null;
+            garage = FindFirstObjectByType<GarageController>();
+            garage.ShowCup(true);
+            yield return new WaitForSecondsRealtime(0.5f);
+            yield return Shot("20-cup-entry");
+            float drawing = Time.realtimeSinceStartup;
+            bool cup = GameSession.EnterCup(20270102) && GameSession.Cup != null;
+            drawing = Time.realtimeSinceStartup - drawing;
+            garage.Cups.Refresh();
+            yield return Shot("21-cup-bracket");
+            GameSession.CupRequested = true;
+            yield return SceneManager.LoadSceneAsync(SceneNames.Strip);
+            yield return null;
+            strip = FindFirstObjectByType<StripController>();
+            strip.InputOverride = () => strip.Session.Phase == RacePhase.Running
+                ? (new DriveInput { Throttle = 1, ShiftUp = strip.Session.Simulation.EngineRpm >= 6500 }, false)
+                : (new DriveInput { Throttle = 0.28 }, true);
+            strip.BeginCountdown();
+            limit = Time.realtimeSinceStartup + 40;
+            while (strip.Session.Phase != RacePhase.Finished && Time.realtimeSinceStartup < limit) yield return null;
+            yield return new WaitForSecondsRealtime(0.5f);
+            yield return Shot("22-cup-round");
+            cup &= strip.Outcome != null && (strip.Outcome.Value.playerWins ? GameSession.Garage.Data.cup.round == 1 : !GameSession.Garage.InCup);
+            // Screenshot only: trophies written by hand into the temporary save.
+            for (int i = 0; i < 6; i++) GameSession.Garage.Car.trophies.Add(new Persistence.TrophySave { raceClass = i, tier = i, count = 1 });
+            yield return SceneManager.LoadSceneAsync(SceneNames.Garage);
+            yield return null;
+            FindFirstObjectByType<GarageController>().ShowCup(true);
+            yield return new WaitForSecondsRealtime(0.5f);
+            yield return Shot("23-cup-semifinal");
+            FindFirstObjectByType<GarageController>().ShowCup(false);
+            yield return new WaitForSecondsRealtime(0.5f);
+            yield return Shot("24-trophies");
+            bracket += $" cup={cup} cupDraw={drawing:0.00}";
+            bool ok = staged && cup && tutorial && upgrades && result != null && _errors == 0 && GameSession.Garage.Credits >= credits + 100 && outcome != null;
             File.WriteAllText(Path.Combine(_dir, "result.txt"),
-                $"ok={ok} tutorial={tutorial} upgrades={upgrades} et={result?.ElapsedSeconds:0.000} trapKmh={result?.TrapSpeedMps * Units.MpsToKmh:0.0} errors={_errors} rival={strip.Rival.Car.Id} rivalEt={rivalEt:0.000} {outcome?.reason} {bracket} " +
+                $"ok={ok} tutorial={tutorial} upgrades={upgrades} et={result?.ElapsedSeconds:0.000} trapKmh={result?.TrapSpeedMps * Units.MpsToKmh:0.0} errors={_errors} rival={firstRival} rivalEt={rivalEt:0.000} {outcome?.reason} {bracket} " +
                 $"avgFps={fps:0} p95Ms={p95:0.0} framesOver25ms={late}/{frames.Count} cpuMs={cpu / Math.Max(1, timed):0.0} gpuMs={gpu / Math.Max(1, timed):0.0} {Screen.width}x{Screen.height} quality={QualitySettings.names[QualitySettings.GetQualityLevel()]} gpu={SystemInfo.graphicsDeviceName}");
             Application.Quit(ok ? 0 : 1);
         }

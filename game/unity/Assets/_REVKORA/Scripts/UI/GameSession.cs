@@ -24,6 +24,9 @@ namespace Revkora.UI
         public static string SavePathOverride;
         /// <summary>Set by the garage; the strip consumes it when it opens.</summary>
         public static bool TutorialRequested;
+        /// <summary>Set by the garage to race the next cup round; the strip consumes it when it opens.</summary>
+        public static bool CupRequested;
+        private static Cup _cup;
         private static GarageService _garage;
 
         public static GarageService Garage
@@ -41,8 +44,34 @@ namespace Revkora.UI
         public static void Reset()
         {
             _garage = null;
-            TutorialRequested = false;
+            TutorialRequested = CupRequested = false;
+            _cup = null;
         }
+
+        private static RaceCar[] Entries => System.Array.ConvertAll(VehicleCatalog.Default.vehicles, Entry);
+
+        /// <summary>The cup in progress, rebuilt from the save when needed, or null.</summary>
+        public static Cup Cup
+        {
+            get
+            {
+                var s = Garage.Data.cup;
+                if (!Garage.InCup) return _cup = null;
+                if (_cup == null || _cup.Seed != s.seed || _cup.PlayerSeconds != s.seconds || (int)_cup.Class != s.raceClass)
+                    _cup = new Cup((RaceClass)s.raceClass, s.seconds, Entries, PartCatalog.Default.parts, s.seed);
+                return _cup;
+            }
+        }
+
+        /// <summary>Enters the selected car in the cup of its class and time category.</summary>
+        public static bool EnterCup(int seed)
+        {
+            double time = MatchSeconds();
+            return Allowed(ChosenClass) && Garage.EnterCup((int)ChosenClass, TimeCategory.For(time), time, seed);
+        }
+
+        public const int DriverNames = 8;
+        public static string DriverName(Cup cup, int slot) => Strings.Get("driver_" + (cup.Seed % DriverNames + slot) % DriverNames);
 
         public static VehicleDefinition Vehicle => VehicleCatalog.Default.Find(Garage.Data.selectedCar);
 
@@ -53,6 +82,9 @@ namespace Revkora.UI
         };
 
         public static bool Allowed(RaceClass c) => RaceRules.Allows(c, Entry(Vehicle), Garage.Installed());
+
+        /// <summary>The class shown in the garage, legal for the car or not.</summary>
+        public static RaceClass ChosenClass => (RaceClass)Mathf.Clamp(Garage.Data.raceClass, 0, System.Enum.GetValues(typeof(RaceClass)).Length - 1);
 
         /// <summary>The saved class, or Open when the current car is not legal for it.</summary>
         public static RaceClass Class

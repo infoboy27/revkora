@@ -17,4 +17,5 @@ All are proposals pending team approval unless explicitly noted. Record date, ow
 | 014 | Rivals matched by quarter-mile time category and class rules adapted from real drag racing | Fair races without hidden advantages; category limits are provisional balance |
 | 015 | Parts, setup and records belong to each car; cars not owned can be test driven without rewards | Old saves migrate to the Kairo C1 |
 | 016 | Looks (paint, wheels, plate, flag) never change times; only wheel designs cost credits, once for all cars | Personal bond without pay-to-win; plates are local only, so online play will need moderation |
+| 017 | Offline knockout cups: eight drivers, one run per round, free entry, setup locked; trophies stay with the car | Pride in one car without stakes; the first title of each class and category pays five wins, repeats pay one. Closing the game during a run only repeats that round |
 | 011 | Name REVKORA and RVK are working titles | No legal clearance claimed; confirm marks/domains before marketing |

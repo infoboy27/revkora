@@ -1,0 +1,124 @@
+using System;
+using Revkora.Core;
+using Revkora.Racing;
+using Revkora.Vehicles;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Revkora.UI
+{
+    /// <summary>Cup entry, bracket and the trophies of the selected car.</summary>
+    public sealed class CupPanel : MonoBehaviour
+    {
+        private static readonly float[] ColumnX = { 0.02f, 0.275f, 0.53f };
+        private const float ColumnWidth = 0.235f, Top = 0.79f, Step = 0.0975f;
+
+        private Action _race;
+        private readonly TextMeshProUGUI[][] _names = new TextMeshProUGUI[Cup.Rounds][];
+        private TextMeshProUGUI _title, _back, _info, _trophies, _action, _leave;
+        private readonly TextMeshProUGUI[] _rounds = new TextMeshProUGUI[Cup.Rounds];
+        private GameObject _bracket;
+
+        public static CupPanel Create(Transform ui, Action race, Action close)
+        {
+            var card = UiFactory.Card(ui, "Cup", new Rect(0.03f, 0.04f, 0.94f, 0.82f));
+            // The bracket is dense; a darker sheet keeps it readable over the workshop.
+            var sheet = UiFactory.Panel(card.transform, "Sheet", new Rect(0, 0, 1, 1), new Color(Brand.Carbon.r, Brand.Carbon.g, Brand.Carbon.b, 0.7f));
+            UiFactory.Skin(sheet, "button");
+            var panel = card.gameObject.AddComponent<CupPanel>();
+            panel._race = race;
+            panel.Build(close);
+            card.gameObject.SetActive(false);
+            return panel;
+        }
+
+        private void Build(Action close)
+        {
+            var t = transform;
+            _title = UiFactory.Text(t, "Title", new Rect(0.02f, 0.9f, 0.72f, 0.08f), 44, Brand.Ice, style: FontStyles.Bold);
+            _back = UiFactory.Button(t, "CloseCup", new Rect(0.87f, 0.905f, 0.11f, 0.075f), () => close());
+            _bracket = UiFactory.Child(t, "Bracket", new Rect(0, 0, 1, 1)).gameObject;
+            for (int r = 0; r < Cup.Rounds; r++)
+            {
+                _rounds[r] = UiFactory.Text(_bracket.transform, "Round" + r, new Rect(ColumnX[r], 0.83f, ColumnWidth, 0.06f), 28, Brand.Orange, TextAlignmentOptions.Center, FontStyles.Bold);
+                int count = Cup.Drivers >> r;
+                _names[r] = new TextMeshProUGUI[count];
+                for (int i = 0; i < count; i++)
+                {
+                    float centre = Top - ((i + 0.5f) * (1 << r) - 0.5f) * Step;
+                    // Pairs sit closer together, so each race reads as one group.
+                    if (r == 0) centre += i % 2 == 0 ? -0.006f : 0.006f;
+                    var box = UiFactory.Skin(UiFactory.Panel(_bracket.transform, $"Slot{r}_{i}", new Rect(ColumnX[r], centre - 0.0415f, ColumnWidth, 0.083f), Brand.Asphalt), "button");
+                    _names[r][i] = UiFactory.Text(box.transform, "Name", new Rect(0.06f, 0.06f, 0.9f, 0.88f), 25, Brand.Ice);
+                }
+            }
+            _info = UiFactory.Text(t, "Info", new Rect(0.785f, 0.53f, 0.2f, 0.35f), 27, Brand.Ice, TextAlignmentOptions.TopLeft);
+            _trophies = UiFactory.Text(t, "Trophies", new Rect(0.785f, 0.27f, 0.2f, 0.25f), 25, Brand.Orange, TextAlignmentOptions.TopLeft);
+            _action = UiFactory.Button(t, "CupRace", new Rect(0.785f, 0.13f, 0.195f, 0.13f), Act, true);
+            _leave = UiFactory.Button(t, "LeaveCup", new Rect(0.785f, 0.03f, 0.195f, 0.08f), Leave);
+        }
+
+        private void Act()
+        {
+            if (GameSession.Garage.InCup) { _race(); return; }
+            GameSession.EnterCup(UnityEngine.Random.Range(0, int.MaxValue));
+            Refresh();
+        }
+
+        private void Leave()
+        {
+            GameSession.Garage.LeaveCup();
+            Refresh();
+        }
+
+        public void Refresh()
+        {
+            var g = GameSession.Garage;
+            var cup = GameSession.Cup;
+            bool running = cup != null;
+            var c = running ? cup.Class : GameSession.ChosenClass;
+            int tier = running ? cup.Tier : TimeCategory.For(GameSession.MatchSeconds());
+            _title.text = Strings.Get("cup_title", Strings.Get("class_" + c), Strings.Get("tier_" + tier));
+            _back.text = Strings.Get("close");
+            _bracket.SetActive(running);
+            string carId = running ? g.Data.cup.carId : g.Car.id;
+            string car = VehicleCatalog.Default.Find(carId).displayName;
+            _info.rectTransform.anchorMin = new Vector2(running ? 0.785f : 0.03f, _info.rectTransform.anchorMin.y);
+            _info.fontSize = _info.fontSizeMax = running ? 27 : 36;
+            string prize = Strings.Get("cup_prize", Cup.Prize(tier, !g.WonCup((int)c, tier)));
+            _info.text = running ? $"<b>{car}</b>\n{prize}\n\n{Strings.Get("cup_locked")}" : $"<b>{car}</b>\n{prize}\n\n{Strings.Get("cup_rules")}";
+            var trophies = g.Data.cars.Find(s => s.id == carId)?.trophies;
+            _trophies.text = trophies == null || trophies.Count == 0 ? Strings.Get("no_trophies") : Strings.Get("trophies");
+            if (trophies != null)
+                for (int i = trophies.Count - 1, shown = 0; i >= 0 && shown < 4; i--, shown++)
+                    _trophies.text += $"\n<color=#D6E4EF>{Strings.Get("class_" + (RaceClass)trophies[i].raceClass)} · {Strings.Get("tier_" + trophies[i].tier)}  x{trophies[i].count}</color>";
+            bool can = running || g.OwnsSelected && GameSession.Allowed(c);
+            _action.text = running ? Strings.Get("cup_race", Strings.Get("round_" + g.Data.cup.round)) : Strings.Get(can ? "cup_enter" : g.OwnsSelected ? "cup_illegal" : "cup_own");
+            _action.GetComponentInParent<Button>(true).interactable = can;
+            _leave.text = Strings.Get("cup_leave");
+            _leave.transform.parent.gameObject.SetActive(running);
+            if (!running) return;
+
+            int round = g.Data.cup.round;
+            for (int r = 0; r < Cup.Rounds; r++)
+            {
+                _rounds[r].text = Strings.Get("round_" + r);
+                for (int i = 0; i < _names[r].Length; i++)
+                {
+                    bool known = r <= round;
+                    int slot = known ? cup.Slots(r)[i] : -1;
+                    bool lost = r < round && cup.Slots(r + 1)[i / 2] != slot;
+                    var label = _names[r][i];
+                    label.text = !known ? "" : slot == 0 ? $"<b>{Strings.Get("lane_you")}</b>\n<size=80%>{car} · {cup.PlayerSeconds:0.00} s</size>"
+                        : $"{GameSession.DriverName(cup, slot)}\n<size=80%>{VehicleCatalog.Default.Find(cup.Rival(slot).Car.Id).displayName} · {cup.Rival(slot).EstimatedSeconds:0.00} s</size>";
+                    label.fontStyle = lost ? FontStyles.Strikethrough : FontStyles.Normal;
+                    label.alpha = lost ? 0.4f : 1;
+                    var box = label.transform.parent.GetComponent<Image>();
+                    box.color = slot == 0 ? Brand.Orange : Brand.Asphalt;
+                    label.color = slot == 0 ? Brand.Carbon : new Color(Brand.Ice.r, Brand.Ice.g, Brand.Ice.b, label.alpha);
+                }
+            }
+        }
+    }
+}

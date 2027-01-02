@@ -77,6 +77,44 @@ namespace Revkora.Tests.EditMode
             Assert.IsTrue(g.OwnsWheels("turbine"), "wheels fit every car");
         }
 
+        [Test]
+        public void CupLocksTheSetupAndPaysOneTrophyToTheCar()
+        {
+            var g = Open();
+            Assert.IsTrue(g.TryBuy(Part(UpgradeSlot.Tires, 1)));
+            Assert.IsTrue(g.EnterCup(0, 1, 15.5, 42));
+            Assert.IsFalse(g.EnterCup(0, 1, 15.5, 43), "one cup at a time");
+            long before = g.Credits;
+            g.Unequip(UpgradeSlot.Tires);
+            g.SetFinalDrive(1.1);
+            Assert.IsFalse(g.TryBuy(Part(UpgradeSlot.Turbo, 1)));
+            Assert.AreEqual((1, 1f, before), (g.Equipped(UpgradeSlot.Tires).level, g.Car.finalDriveScale, g.Credits));
+
+            string id = g.Data.cup.id;
+            Assert.IsFalse(g.FinishCupRound(id, 0, true, 3, 1000));
+            Assert.IsFalse(g.FinishCupRound(id, 0, true, 3, 1000), "a round counts once");
+            g = Open();
+            Assert.AreEqual((1, 42, 15.5), (g.Data.cup.round, g.Data.cup.seed, g.Data.cup.seconds));
+            g.FinishCupRound(id, 1, true, 3, 1000);
+            g.SelectCar("kairo_r6");
+            Assert.IsFalse(g.SetupLocked);
+            Assert.IsTrue(g.FinishCupRound(id, 2, true, 3, 1000));
+            Assert.IsFalse(g.FinishCupRound(id, 2, true, 3, 1000));
+            Assert.AreEqual(before + 1000, g.Credits);
+            Assert.IsEmpty(g.Car.trophies, "the trophy belongs to the car that raced");
+
+            g = Open();
+            g.SelectCar("kairo_c1");
+            Assert.AreEqual((0, 1, 1), (g.Car.trophies[0].raceClass, g.Car.trophies[0].tier, g.Car.trophies[0].count));
+            Assert.IsTrue(g.WonCup(0, 1));
+            Assert.IsFalse(g.WonCup(0, 2));
+            Assert.IsFalse(g.InCup);
+            g.EnterCup(0, 2, 14.5, 7);
+            g.FinishCupRound(g.Data.cup.id, 0, false, 3, 1000);
+            Assert.IsFalse(g.InCup, "a loss ends the cup");
+            Assert.AreEqual(before + 1000, g.Credits);
+        }
+
         [TestCase("jfm 27", "JFM 27")]
         [TestCase("  a--b  c ", "A--B C")]
         [TestCase("ñandú<b>!", "ANDB")]

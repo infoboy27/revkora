@@ -23,11 +23,12 @@ namespace Revkora.UI
         [SerializeField] private Camera raceCamera;
         [SerializeField] private Vector3 cameraOffset = new Vector3(2.5f, 1.9f, -7.4f);
 
-        private const int RivalNames = 8;
-
         private VehicleDefinition vehicle;
         private RivalEntry _entry;
         private RaceClass _class;
+        private Cup _cup;
+        private string _cupId;
+        private int _round;
         private int _tier;
         private double _playerTarget, _rivalTarget, _playerDelay, _rivalDelay;
         private string _rivalId;
@@ -46,6 +47,7 @@ namespace Revkora.UI
         private string _runId;
         private RacePhase _shownPhase = (RacePhase)(-1);
 
+        private GameObject _back;
         private TextMeshProUGUI _speed, _gear, _rpm, _timer, _message, _hint, _torque, _resultText, _resultTitle, _reward, _pauseLabel, _again, _target, _versus, _tutorialStep, _tutorialText;
         private Tachometer _tachometer;
         private RawImage _rivalFlag;
@@ -68,8 +70,14 @@ namespace Revkora.UI
 
         private void Start()
         {
+            if (GameSession.CupRequested && (_cup = GameSession.Cup) != null)
+            {
+                _cupId = GameSession.Garage.Data.cup.id;
+                GameSession.Garage.SelectCar(GameSession.Garage.Data.cup.carId);
+            }
+            GameSession.CupRequested = false;
             vehicle = GameSession.Vehicle;
-            _class = GameSession.Class;
+            _class = _cup?.Class ?? GameSession.Class;
             var spec = GameSession.TunedSpec(vehicle);
             _shiftSeconds = (float)spec.ShiftDelaySeconds;
             _boost = GameSession.Boost;
@@ -115,15 +123,16 @@ namespace Revkora.UI
         /// <summary>Same class and time category as the player; the handicap comes only from the class rules.</summary>
         private void ChooseRival(int seed)
         {
-            double time = GameSession.MatchSeconds();
+            double time = _cup?.PlayerSeconds ?? GameSession.MatchSeconds();
+            _round = GameSession.Garage.Data.cup.round;
             _tier = TimeCategory.For(time);
-            _entry = Matchmaker.Find(_class, time, Array.ConvertAll(VehicleCatalog.Default.vehicles, GameSession.Entry), PartCatalog.Default.parts, seed);
+            _entry = _cup?.Opponent(_round) ?? Matchmaker.Find(_class, time, Array.ConvertAll(VehicleCatalog.Default.vehicles, GameSession.Entry), PartCatalog.Default.parts, seed);
             _rival = new RivalDriver(_entry.Spec, _entry.Seed, _entry.Skill);
             _playerTarget = _rivalTarget = _playerDelay = _rivalDelay = 0;
             if (_class == RaceClass.Index) _playerTarget = _rivalTarget = RaceRules.IndexFor(time);
             if (_class == RaceClass.Bracket)
             {
-                _playerTarget = GameSession.DialIn(time);
+                _playerTarget = GameSession.DialIn(GameSession.MatchSeconds());
                 _rivalTarget = RivalDriver.DialIn(_entry.Spec, _entry.Seed, _entry.Skill, _entry.EstimatedSeconds);
                 _playerDelay = Math.Max(0, _rivalTarget - _playerTarget);
                 _rivalDelay = Math.Max(0, _playerTarget - _rivalTarget);
@@ -134,11 +143,12 @@ namespace Revkora.UI
                 if (_rivalVisual != null) Destroy(_rivalVisual.gameObject);
                 _rivalVisual = Instantiate(VehicleCatalog.Default.Find(_rivalId).prefab, _rivalAnchor, false).GetComponent<VehicleVisual>();
             }
-            string name = Strings.Get("driver_" + seed / 7 % RivalNames);
+            string name = _cup != null ? GameSession.DriverName(_cup, _cup.OpponentSlot(_round)) : Strings.Get("driver_" + seed / 7 % GameSession.DriverNames);
+            if (_cup != null) seed = _entry.Seed;
             var look = StyleOptions.Rival(seed, PlateText.Clean(name), _visual.GetComponent<VehicleStyle>().PaintColor);
             _rivalVisual.GetComponent<VehicleStyle>().Apply(look);
             _rivalFlag.texture = look.Flag;
-            _versus.text = Strings.Get("class_" + _class) + (RaceRules.HasBreakout(_class) ? "" : "  ·  " + Strings.Get("tier_" + _tier))
+            _versus.text = (_cup != null ? Strings.Get("cup_short", Strings.Get("class_" + _class), Strings.Get("round_" + _round)) : Strings.Get("class_" + _class)) + (_cup != null || RaceRules.HasBreakout(_class) ? "" : "  ·  " + Strings.Get("tier_" + _tier))
                 + $"\n{name}  ·  {VehicleCatalog.Default.Find(_rivalId).displayName}  ·  {(_class == RaceClass.Bracket ? _rivalTarget : _entry.EstimatedSeconds):0.00} s";
             _target.text = _playerTarget > 0 ? Strings.Get(_class == RaceClass.Index ? "hud_index" : "hud_dial", _playerTarget) : "";
         }
@@ -158,6 +168,11 @@ namespace Revkora.UI
         public void Restart()
         {
             SetPaused(false);
+            if (_cup != null && !GameSession.Garage.InCup)
+            {
+                SceneManager.LoadScene(SceneNames.Garage);
+                return;
+            }
             if (Guide != null && Session.Phase == RacePhase.Finished) EndTutorial();
             Guide?.Restart();
             Session.Restart();
@@ -355,6 +370,7 @@ namespace Revkora.UI
                     Decide();
                     _resultText.text = Strings.Get("foul", Session.FoulSeconds) + "\n" + Strings.Get(Outcome.Value.reason == RoundReason.BothRedLight
                         ? Outcome.Value.playerWins ? "both_red_win" : "both_red_lose" : "reason_PlayerRedLight");
+                    SettleCup(Outcome.Value.playerWins);
                 }
             }
             if (_shownPhase != RacePhase.Finished) return;
@@ -388,6 +404,29 @@ namespace Revkora.UI
                 + $"\n<color=#F97316>{Strings.Get("reason_" + Outcome.Value.reason)}</color>";
             _reward.text = owned ? Strings.Get("reward", won ? winReward : GarageService.ValidRunReward) + (best ? "   " + Strings.Get("record") : "")
                 : Strings.Get("test_result");
+            SettleCup(won);
+        }
+
+        /// <summary>One run decides each cup round, false starts included.</summary>
+        private void SettleCup(bool won)
+        {
+            if (_cup == null) return;
+            var g = GameSession.Garage;
+            long prize = Cup.Prize(_cup.Tier, !g.WonCup((int)_cup.Class, _cup.Tier));
+            bool champion = g.FinishCupRound(_cupId, _round, won, Cup.Rounds, prize);
+            if (champion)
+            {
+                _resultTitle.text = Strings.Get("champion");
+                _resultTitle.color = Brand.Orange;
+                _reward.text += "   " + Strings.Get("cup_won", prize);
+            }
+            else
+            {
+                _resultTitle.text = Strings.Get(won ? "cup_through" : "cup_out");
+                _resultTitle.color = won ? Brand.Green : Brand.Red;
+            }
+            _again.text = g.InCup ? Strings.Get("round_" + g.Data.cup.round) : Strings.Get("back");
+            _back.SetActive(g.InCup);
         }
 
         private void Decide()
@@ -420,11 +459,11 @@ namespace Revkora.UI
             _target = UiFactory.Text(ui, "Target", new Rect(0.72f, 0.88f, 0.26f, 0.08f), 42, Brand.Orange, TextAlignmentOptions.MidlineRight, FontStyles.Bold);
             _message = UiFactory.Text(ui, "Message", new Rect(0.04f, 0.72f, 0.46f, 0.13f), 76, Brand.Ice, TextAlignmentOptions.Center, FontStyles.Bold);
 
-            var dash = UiFactory.Card(ui, "Dash", new Rect(0.345f, 0.03f, 0.37f, 0.15f)).transform;
-            _tachometer = Tachometer.Create(ui, new Rect(0.245f, 0.02f, 0.14f, 0.27f), vehicle.redlineRpm, vehicle.limiterRpm,
+            var dash = UiFactory.Card(ui, "Dash", new Rect(0.335f, 0.04f, 0.4f, 0.15f)).transform;
+            _tachometer = Tachometer.Create(ui, new Rect(0.175f, 0.03f, 0.14f, 0.25f), vehicle.redlineRpm, vehicle.limiterRpm,
                 new Vector2((float)TutorialGuide.MinStagingRpm, (float)TutorialGuide.MaxStagingRpm));
             _gear = _tachometer.Gear;
-            _speed = UiFactory.Text(dash, "Speed", new Rect(0.13f, 0.1f, 0.4f, 0.8f), 72, Brand.Ice, style: FontStyles.Bold);
+            _speed = UiFactory.Text(dash, "Speed", new Rect(0.05f, 0.1f, 0.45f, 0.8f), 72, Brand.Ice, style: FontStyles.Bold);
             _timer = UiFactory.Text(dash, "Timer", new Rect(0.56f, 0.46f, 0.4f, 0.44f), 46, Brand.Ice, TextAlignmentOptions.MidlineRight, FontStyles.Bold);
             _rpm = UiFactory.Text(dash, "Rpm", new Rect(0.5f, 0.1f, 0.23f, 0.32f), 24, Brand.Ice, TextAlignmentOptions.MidlineRight);
             _torque = UiFactory.Text(dash, "Torque", new Rect(0.74f, 0.1f, 0.22f, 0.32f), 24, Brand.Ice, TextAlignmentOptions.MidlineRight);
@@ -454,7 +493,9 @@ namespace Revkora.UI
             _resultText = UiFactory.Text(t, "Values", new Rect(0.07f, 0.34f, 0.86f, 0.44f), 34, Brand.Ice);
             _reward = UiFactory.Text(t, "Reward", new Rect(0.07f, 0.25f, 0.86f, 0.09f), 34, Brand.Orange);
             _again = UiFactory.Button(t, "Again", new Rect(0.06f, 0.06f, 0.5f, 0.18f), Restart, true);
-            UiFactory.Button(t, "Back", new Rect(0.6f, 0.06f, 0.34f, 0.18f), () => SceneManager.LoadScene(SceneNames.Garage)).text = Strings.Get("back");
+            var back = UiFactory.Button(t, "Back", new Rect(0.6f, 0.06f, 0.34f, 0.18f), () => SceneManager.LoadScene(SceneNames.Garage));
+            back.text = Strings.Get("back");
+            _back = back.transform.parent.gameObject;
 
             _pause = UiFactory.Card(ui, "Pause", new Rect(0.35f, 0.38f, 0.3f, 0.34f)).gameObject;
             _pauseLabel = UiFactory.Text(_pause.transform, "Title", new Rect(0.06f, 0.55f, 0.88f, 0.35f), 56, Brand.Ice, TextAlignmentOptions.Center, FontStyles.Bold);

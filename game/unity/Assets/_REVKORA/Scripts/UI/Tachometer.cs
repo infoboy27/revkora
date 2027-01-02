@@ -20,9 +20,10 @@ namespace Revkora.UI
 
         public static Tachometer Create(Transform parent, Rect r, float redline, float limiter, Vector2 band)
         {
-            var root = UiFactory.Child(parent, "Tachometer", r);
+            // Square inside its area on every screen shape, so it never covers a neighbour.
+            var root = UiFactory.Child(UiFactory.Child(parent, "TachometerArea", r), "Tachometer", new Rect(0, 0, 1, 1));
             var fit = root.gameObject.AddComponent<AspectRatioFitter>();
-            fit.aspectMode = AspectRatioFitter.AspectMode.HeightControlsWidth;
+            fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
             fit.aspectRatio = 1;
             var t = root.gameObject.AddComponent<Tachometer>();
             t._limiter = limiter;

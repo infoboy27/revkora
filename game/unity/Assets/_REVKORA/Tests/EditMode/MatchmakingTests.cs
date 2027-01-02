@@ -73,6 +73,30 @@ namespace Revkora.Tests.EditMode
         }
 
         [Test]
+        public void CupsAreRepeatableLegalAndGetHarder([Values] RaceClass c)
+        {
+            var cars = Vehicles.Select(Entry).ToArray();
+            double time = Et(Vehicles[1]);
+            Cup a = new Cup(c, time, cars, Parts, 20270102), b = new Cup(c, time, cars, Parts, 20270102);
+            for (int r = 0; r < Cup.Rounds; r++)
+            {
+                CollectionAssert.AreEqual(a.Slots(r), b.Slots(r));
+                Assert.AreEqual(Cup.Drivers >> r, a.Slots(r).Count);
+                Assert.AreEqual(0, a.Slots(r)[0]);
+                Assert.AreEqual(a.Opponent(r).Seed, b.Opponent(r).Seed);
+                if (r > 0) foreach (int slot in a.Slots(r)) CollectionAssert.Contains(a.Slots(r - 1), slot);
+            }
+            for (int i = 1; i < Cup.Drivers; i++)
+            {
+                Assert.IsTrue(RaceRules.Allows(c, a.Rival(i).Car, a.Rival(i).Parts));
+                if (!RaceRules.HasBreakout(c)) Assert.AreEqual(a.Tier, TimeCategory.For(a.Rival(i).EstimatedSeconds));
+            }
+            // Dial-in rivals come from several time categories, so their skill is not comparable directly.
+            if (c != RaceClass.Bracket) Assert.Less(a.Rival(7).Skill.ReactionMin, a.Rival(1).Skill.ReactionMin);
+            Assert.Greater(Cup.Prize(0, true), Cup.Prize(0, false));
+        }
+
+        [Test]
         public void ClassRulesFollowThePartsAndTheCar()
         {
             var c1 = Entry(Vehicles[0]);

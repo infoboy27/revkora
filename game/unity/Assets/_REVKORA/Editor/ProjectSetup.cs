@@ -690,7 +690,7 @@ namespace Revkora.Editor
             var turntable = new GameObject("Turntable").transform;
             turntable.rotation = Quaternion.Euler(0, 35, 0);
             Wire(new GameObject("Garage").AddComponent<GarageController>(),
-                ("turntable", turntable), ("dyno", BuildDynoBay()), ("banner", BuildBanner()), ("logo", Logo));
+                ("turntable", turntable), ("dyno", BuildDynoBay()), ("banner", BuildBanner()), ("trophies", BuildTrophyShelf()), ("logo", Logo));
             EditorSceneManager.SaveScene(scene, ScenePath(SceneNames.Garage));
         }
 
@@ -722,6 +722,64 @@ namespace Revkora.Editor
                 return m;
             }));
             return quad.GetComponent<Renderer>();
+        }
+
+        /// <summary>Six cups on a wall shelf, left of the flag. One lathed mesh, tinted per category at run time.</summary>
+        private static TrophyShelf BuildTrophyShelf()
+        {
+            var cup = LoadOrCreate(Root + "Art/Garage/rvk_trophy.asset", () => new Mesh());
+            // Radius and height from foot to rim, then back down inside the bowl.
+            var profile = new[] { (0.10f, 0f), (0.10f, 0.07f), (0.07f, 0.08f), (0.025f, 0.12f), (0.02f, 0.2f), (0.05f, 0.23f), (0.11f, 0.29f), (0.135f, 0.38f), (0.14f, 0.48f), (0.125f, 0.48f), (0.1f, 0.34f), (0f, 0.28f) };
+            const int sides = 20;
+            var v = new List<Vector3>();
+            var tris = new List<int>();
+            for (int i = 0; i + 1 < profile.Length; i++)
+                for (int s = 0; s < sides; s++)
+                {
+                    Vector3 At((float r, float y) p, int k) => new Vector3(Mathf.Cos(k * Mathf.PI * 2 / sides) * p.r, p.y, Mathf.Sin(k * Mathf.PI * 2 / sides) * p.r);
+                    int n = v.Count;
+                    v.AddRange(new[] { At(profile[i], s), At(profile[i + 1], s), At(profile[i + 1], s + 1), At(profile[i], s + 1) });
+                    tris.AddRange(new[] { n, n + 1, n + 2, n, n + 2, n + 3 });
+                }
+            cup.Clear();
+            cup.SetVertices(v);
+            cup.SetTriangles(tris, 0);
+            cup.RecalculateNormals();
+            cup.RecalculateBounds();
+            EditorUtility.SetDirty(cup);
+            var metal = LoadOrCreate(Root + "Art/Garage/M_Trophy.mat", () => new Material(Shader.Find("Universal Render Pipeline/Lit")));
+            metal.SetFloat("_Metallic", 0.75f);
+            metal.SetFloat("_Smoothness", 0.8f);
+            EditorUtility.SetDirty(metal);
+            var wood = LoadOrCreate(Root + "Art/Garage/M_TrophyShelf.mat", () =>
+            {
+                var m = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+                m.SetColor("_BaseColor", new Color(0.16f, 0.17f, 0.19f));
+                return m;
+            });
+
+            var shelf = new GameObject("Trophy Shelf").AddComponent<TrophyShelf>();
+            shelf.transform.position = new Vector3(2.0f, 2.85f, -4.62f);
+            Box(shelf.transform, "Board", new Vector3(0, -0.03f, 0), new Vector3(2.1f, 0.06f, 0.36f), wood);
+            var cups = new List<Object>();
+            for (int i = 0; i < 6; i++)
+            {
+                var go = new GameObject("Trophy " + i, typeof(MeshFilter), typeof(MeshRenderer));
+                go.transform.SetParent(shelf.transform, false);
+                // Newest first, from the flag outwards.
+                go.transform.localPosition = new Vector3(-0.85f + i * 0.34f, 0, 0.02f);
+                go.GetComponent<MeshFilter>().sharedMesh = cup;
+                var renderer = go.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = metal;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                cups.Add(renderer);
+            }
+            var so = new SerializedObject(shelf);
+            var array = so.FindProperty("trophies");
+            array.arraySize = cups.Count;
+            for (int i = 0; i < cups.Count; i++) array.GetArrayElementAtIndex(i).objectReferenceValue = cups[i];
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return shelf;
         }
 
         /// <summary>Parts that only appear during a dyno run: straps and a second roller set for all-wheel drive.</summary>

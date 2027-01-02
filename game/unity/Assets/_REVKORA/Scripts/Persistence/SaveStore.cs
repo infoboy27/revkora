@@ -24,6 +24,25 @@ namespace Revkora.Persistence
         // Looks. Empty values keep what the car left the factory with.
         public string paint = "", wheels = "", rimColor = "", plate = "";
         public int finish;
+        public List<TrophySave> trophies = new List<TrophySave>();
+    }
+
+    /// <summary>Titles of one class and time category; they stay with the car that won them.</summary>
+    [Serializable]
+    public class TrophySave
+    {
+        public int raceClass, tier, count;
+        /// <summary>Local date of the last title, yyyy-MM-dd.</summary>
+        public string lastWon = "";
+    }
+
+    /// <summary>The cup being raced. Without a car there is none. Class, time and seed rebuild the same bracket.</summary>
+    [Serializable]
+    public class CupSave
+    {
+        public string carId = "", id = "";
+        public int raceClass, tier, round, seed;
+        public double seconds;
     }
 
     [Serializable]
@@ -38,6 +57,7 @@ namespace Revkora.Persistence
         public List<string> ownedWheels = new List<string>();
         /// <summary>Driver's flag, shown on every owned car.</summary>
         public string flag = "";
+        public CupSave cup = new CupSave();
         public string selectedCar = "";
         public int raceClass;
         public bool automaticShift;

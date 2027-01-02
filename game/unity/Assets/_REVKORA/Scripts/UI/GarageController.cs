@@ -18,9 +18,11 @@ namespace Revkora.UI
         [SerializeField] private Sprite logo;
         [SerializeField] private DynoBay dyno;
         [SerializeField] private Renderer banner;
+        [SerializeField] private TrophyShelf trophies;
 
-        private TextMeshProUGUI _car, _credits, _best, _specs, _drive, _upgrades, _shift, _language, _volume, _race, _tutorial, _buy, _class, _rules, _category, _openStyle;
+        private TextMeshProUGUI _car, _credits, _best, _specs, _drive, _upgrades, _shift, _language, _volume, _race, _tutorial, _buy, _class, _rules, _category, _openStyle, _cup;
         private GameObject _menu, _cars, _dialDown, _dialUp;
+        private Button _driveDown, _driveUp;
         private VehicleVisual _visual;
         private Transform _camera;
         private Quaternion _menuView;
@@ -29,6 +31,7 @@ namespace Revkora.UI
 
         public UpgradePanel Upgrades { get; private set; }
         public StylePanel Style { get; private set; }
+        public CupPanel Cups { get; private set; }
         private static VehicleDefinition Vehicle => GameSession.Vehicle;
 
         private void Start()
@@ -61,9 +64,13 @@ namespace Revkora.UI
             _dialDown.GetComponentInChildren<TextMeshProUGUI>().text = "-";
             _dialUp.GetComponentInChildren<TextMeshProUGUI>().text = "+";
             _category = UiFactory.Text(panel, "Category", new Rect(0.2f, 0.625f, 0.6f, 0.105f), 28, Brand.Green, TextAlignmentOptions.Center, FontStyles.Bold);
-            UiFactory.Button(panel, "DriveDown", new Rect(0.05f, 0.525f, 0.14f, 0.085f), () => StepDrive(-1)).text = "-";
+            var down = UiFactory.Button(panel, "DriveDown", new Rect(0.05f, 0.525f, 0.14f, 0.085f), () => StepDrive(-1));
+            down.text = "-";
+            _driveDown = down.GetComponentInParent<Button>();
             _drive = UiFactory.Text(panel, "FinalDrive", new Rect(0.2f, 0.525f, 0.6f, 0.085f), 27, Brand.Ice, TextAlignmentOptions.Center);
-            UiFactory.Button(panel, "DriveUp", new Rect(0.81f, 0.525f, 0.14f, 0.085f), () => StepDrive(1)).text = "+";
+            var up = UiFactory.Button(panel, "DriveUp", new Rect(0.81f, 0.525f, 0.14f, 0.085f), () => StepDrive(1));
+            up.text = "+";
+            _driveUp = up.GetComponentInParent<Button>();
             _upgrades = UiFactory.Button(panel, "OpenUpgrades", new Rect(0.05f, 0.415f, 0.44f, 0.09f), () => ShowUpgrades(true));
             _openStyle = UiFactory.Button(panel, "OpenStyle", new Rect(0.51f, 0.415f, 0.44f, 0.09f), () => ShowStyle(true));
             _openStyle.color = Brand.Orange;
@@ -71,14 +78,33 @@ namespace Revkora.UI
             _upgrades.color = Brand.Orange;
             _upgrades.fontStyle = FontStyles.Bold;
             _shift = UiFactory.Button(panel, "Shift", new Rect(0.05f, 0.31f, 0.9f, 0.085f), ToggleShift);
-            _language = UiFactory.Button(panel, "Language", new Rect(0.05f, 0.21f, 0.44f, 0.085f), ToggleLanguage);
-            _volume = UiFactory.Button(panel, "Volume", new Rect(0.51f, 0.21f, 0.44f, 0.085f), CycleVolume);
-            _race = UiFactory.Button(panel, "Race", new Rect(0.05f, 0.03f, 0.58f, 0.155f),
+            _language = UiFactory.Button(panel, "Language", new Rect(0.05f, 0.21f, 0.27f, 0.085f), ToggleLanguage);
+            _volume = UiFactory.Button(panel, "Volume", new Rect(0.335f, 0.21f, 0.33f, 0.085f), CycleVolume);
+            _race = UiFactory.Button(panel, "Race", new Rect(0.05f, 0.03f, 0.5f, 0.155f),
                 () => OpenStrip(!GameSession.Garage.Data.tutorialDone && GameSession.Garage.Data.cars.TrueForAll(c => c.bestElapsedSeconds <= 0)), true);
-            _tutorial = UiFactory.Button(panel, "Tutorial", new Rect(0.65f, 0.03f, 0.3f, 0.155f), () => OpenStrip(true));
+            _tutorial = UiFactory.Button(panel, "Tutorial", new Rect(0.68f, 0.21f, 0.27f, 0.085f), () => OpenStrip(true));
+            _cup = UiFactory.Button(panel, "OpenCup", new Rect(0.57f, 0.03f, 0.38f, 0.155f), () => ShowCup(true));
+            _cup.color = Brand.Orange;
+            _cup.fontStyle = FontStyles.Bold;
             Upgrades = UpgradePanel.Create(ui, dyno, Refresh, () => ShowUpgrades(false));
             Style = StylePanel.Create(ui, Refresh, () => ShowStyle(false));
+            Cups = CupPanel.Create(ui, RaceCup, () => ShowCup(false));
             ShowCar();
+        }
+
+        public void ShowCup(bool open)
+        {
+            _menu.SetActive(!open);
+            _cars.SetActive(!open);
+            Cups.gameObject.SetActive(open);
+            if (open) Cups.Refresh();
+            else Refresh();
+        }
+
+        private static void RaceCup()
+        {
+            GameSession.CupRequested = true;
+            OpenStrip(false);
         }
 
         public void ShowUpgrades(bool open)
@@ -217,7 +243,8 @@ namespace Revkora.UI
             _buy.GetComponentInParent<Button>(true).interactable = missing <= 0;
             _buy.transform.parent.gameObject.SetActive(!owned);
 
-            var c = (RaceClass)Mathf.Clamp(g.Data.raceClass, 0, Classes.Length - 1);
+            trophies.Show(g.Car.trophies);
+            var c = GameSession.ChosenClass;
             bool allowed = GameSession.Allowed(c);
             double time = GameSession.MatchSeconds();
             _class.text = Strings.Get("class_" + c);
@@ -233,8 +260,10 @@ namespace Revkora.UI
             _race.GetComponentInParent<Button>(true).interactable = allowed;
 
             _drive.text = Strings.Get("final_drive", Vehicle.finalDrive * TuningSetup.ClampFinalDrive(g.Car.finalDriveScale));
-            _upgrades.text = Strings.Get(owned ? "open_upgrades" : "buy_first");
-            _upgrades.GetComponentInParent<Button>(true).interactable = owned;
+            _upgrades.text = Strings.Get(!owned ? "buy_first" : g.SetupLocked ? "cup_lock_short" : "open_upgrades");
+            _upgrades.GetComponentInParent<Button>(true).interactable = owned && !g.SetupLocked;
+            _driveDown.interactable = _driveUp.interactable = !g.SetupLocked;
+            _cup.text = g.InCup ? Strings.Get("cup_resume", Strings.Get("round_" + g.Data.cup.round)) : Strings.Get("cup");
             _openStyle.text = Strings.Get("style");
             _openStyle.GetComponentInParent<Button>(true).interactable = owned;
             _shift.text = Strings.Get(g.Data.automaticShift ? "auto" : "manual");
