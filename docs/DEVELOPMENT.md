@@ -46,11 +46,12 @@ Conventions: metres, tires on Z=0, centred on X=0, front towards Blender -Y (Uni
 `rvk_vehicle_<car>_<part>_lod<0-2>`; wheels are `wheel_FL/FR/RL/RR` with the pivot at the axle centre.
 
 ## Controls
-Keyboard: W throttle, Space launch brake, E/Q shift up/down, R start or repeat. Gamepad: right/left trigger, right/left
-shoulder, Start. Touch buttons are on screen. Hold the brake to rev before green; throttle without it is a false start.
+Keyboard: W full throttle, S partial throttle for staging, Space launch brake, E/Q shift up/down, R start or repeat. Gamepad: right/left trigger, right/left
+shoulder, Start. Touch buttons are on screen; height on
+the throttle pedal sets how far it is pressed. Hold the brake to rev before green; throttle without it is a false start.
 
 Engine speed at green matters: too low bogs, too high spins the tires; about 2,500 rpm suits the stock Kairo. Slow frames are
-simulated in full, and a gap over 2 s or losing focus pauses the race. The rival drives the stock car under the same rules,
+simulated in full with each input applied at the time it happened, and a gap over 2 s or losing focus pauses the race. The rival drives the stock car under the same rules,
 with seeded reaction (0.25-0.50 s), launch and shift points, and no rubber-banding. Engine sound is synthesized in
 `Scripts/Audio`; there are no recordings. The launch, rival and reward values are provisional balance.
 

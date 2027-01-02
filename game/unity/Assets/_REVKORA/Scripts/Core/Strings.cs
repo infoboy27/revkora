@@ -24,7 +24,7 @@ namespace Revkora.Core
             ["start"] = ("START", "SALIDA"),
             ["restart"] = ("RUN AGAIN", "REPETIR"),
             ["back"] = ("GARAGE", "GARAJE"),
-            ["staging"] = ("Hold BRAKE and rev to about 2,500 rpm before green.  W throttle, Space brake, E/Q shift", "Mantén FRENO y sube a unas 2,500 rpm antes del verde.  W acelera, Espacio frena, E/Q marchas"),
+            ["staging"] = ("Hold BRAKE and about 2,500 rpm (S key or low on the pedal), then W at green.  Space brake, E/Q shift", "Mantén FRENO y unas 2,500 rpm (tecla S o pedal abajo); en verde, W.  Espacio frena, E/Q marchas"),
             ["ready"] = ("READY {0}", "LISTO {0}"),
             ["go"] = ("GO!", "¡YA!"),
             ["false_start"] = ("FALSE START", "SALIDA EN FALSO"),

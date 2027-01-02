@@ -192,6 +192,81 @@ namespace Revkora.Tests.EditMode
         }
 
         [Test]
+        public void ShiftDuringLaunchCutsAllDrive()
+        {
+            var s = new DragSimulation(_spec);
+            for (int i = 0; i < 120; i++) s.StepStaged(1);
+            for (int i = 0; i < 6; i++) s.Step(new DriveInput { Throttle = 1 });
+            s.Step(new DriveInput { Throttle = 1, ShiftUp = true });
+            Assert.IsTrue(s.IsShifting);
+            while (s.IsShifting)
+            {
+                double before = s.SpeedMps;
+                s.Step(new DriveInput { Throttle = 1 });
+                if (!s.IsShifting) break;
+                Assert.Less(s.SpeedMps, before);
+                Assert.IsFalse(s.WheelSpin);
+            }
+        }
+
+        [Test]
+        public void SlowFramesDoNotMoveInputBackInTime()
+        {
+            const double dt = DragSimulation.TickSeconds, stagedThrottle = 0.28;
+            var probe = new RaceSession(_spec);
+            probe.StartCountdown();
+            double green = 0;
+            while (probe.Phase == RacePhase.Countdown) { probe.Tick(new DriveInput { Throttle = stagedThrottle }, true); green += dt; }
+
+            foreach (double frame in new[] { 1 / 144.0, 1 / 60.0, 0.1, 0.45, 1.3 })
+            {
+                var race = new RaceSession(_spec);
+                var clock = new FixedTickClock();
+                var input = new InputTimeline();
+                input.Brake(0, true);
+                input.Throttle(0, stagedThrottle);
+                race.StartCountdown();
+                double release = green + 0.2, now = 0;
+                bool sent = false;
+                while (now < green + 2)
+                {
+                    now += frame;
+                    if (!sent && release <= now) { input.Brake(release, false); input.Throttle(release, 1); sent = true; }
+                    int ticks = clock.Advance(frame);
+                    double last = now - clock.Alpha * dt;
+                    for (int i = 0; i < ticks; i++)
+                    {
+                        var (drive, brake) = input.Sample(last - (ticks - 1 - i) * dt);
+                        race.Tick(drive, brake);
+                    }
+                }
+                Assert.AreNotEqual(RacePhase.FalseStart, race.Phase, "frame " + frame);
+                Assert.AreEqual(0.2, now - race.ElapsedSeconds - green, 3 * dt + frame, "frame " + frame);
+                while (race.Phase == RacePhase.Running) race.Tick(Drive(race.Simulation, 6500), false);
+                Assert.AreEqual(0.2, race.Result.ReactionSeconds, 2 * dt, "frame " + frame);
+            }
+        }
+
+        [Test]
+        public void TimelineKeepsEveryShiftAndFlushDropsThem()
+        {
+            var input = new InputTimeline();
+            input.Throttle(1, 0.5);
+            input.Shift(1, true);
+            input.Shift(1, true);
+            Assert.IsFalse(input.Sample(0.9).drive.ShiftUp);
+            Assert.IsTrue(input.Sample(1).drive.ShiftUp);
+            Assert.IsTrue(input.Sample(1.1).drive.ShiftUp);
+            Assert.IsFalse(input.Sample(1.2).drive.ShiftUp);
+            input.Shift(2, false);
+            input.Throttle(2, 1);
+            input.Flush();
+            var (drive, _) = input.Sample(3);
+            Assert.IsFalse(drive.ShiftDown);
+            Assert.AreEqual(1, drive.Throttle);
+        }
+
+        [Test]
         public void ClockKeepsSlowFramesAndRejectsSuspensions()
         {
             foreach (double frame in new[] { 1 / 144.0, 1 / 30.0, 0.4, 1.0 })

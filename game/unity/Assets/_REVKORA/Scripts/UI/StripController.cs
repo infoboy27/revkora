@@ -27,7 +27,7 @@ namespace Revkora.UI
         private VehicleVisual _visual;
         private readonly FixedTickClock _clock = new FixedTickClock();
         private double _previousDistance, _previousRivalDistance;
-        private bool _shiftUp, _shiftDown, _paused;
+        private bool _paused;
         private float _throttle;
         private int _shownLights, _shownGear = 1, _rivalSeed;
         private RivalDriver _rival;
@@ -81,7 +81,7 @@ namespace Revkora.UI
             RivalResult = null;
             _clock.Reset();
             _previousDistance = _previousRivalDistance = 0;
-            _shiftUp = _shiftDown = false;
+            _input.Timeline.Flush();
         }
 
         private void PaintRival()
@@ -99,7 +99,7 @@ namespace Revkora.UI
             if (paused && Session.Phase != RacePhase.Countdown && Session.Phase != RacePhase.Running) return;
             _paused = paused;
             _pause.SetActive(paused);
-            _shiftUp = _shiftDown = false;
+            _input.Timeline.Flush();
         }
 
         private void OnApplicationFocus(bool focused) { if (!focused && Session != null && InputOverride == null) SetPaused(true); }
@@ -114,8 +114,6 @@ namespace Revkora.UI
 
         private void Update()
         {
-            _shiftUp |= _input.ShiftUpPressed;
-            _shiftDown |= _input.ShiftDownPressed;
             if (_input.ConfirmPressed)
             {
                 if (_paused) SetPaused(false);
@@ -126,26 +124,27 @@ namespace Revkora.UI
             // Unscaled time is not clamped by Time.maximumDeltaTime, so slow frames are not silently shortened.
             int ticks = _paused ? 0 : _clock.Advance(Time.unscaledDeltaTime * Time.timeScale);
             if (ticks < 0) { SetPaused(true); ticks = 0; }
+            if (_paused) _input.Timeline.Flush();
+            double lastTick = Time.realtimeSinceStartupAsDouble - _clock.Alpha * DragSimulation.TickSeconds;
             for (int i = 0; i < ticks; i++)
             {
                 _previousDistance = Session.Simulation.DistanceM;
                 _previousRivalDistance = _rival.Session.Simulation.DistanceM;
-                var (drive, brake) = ReadInput();
+                var (drive, brake) = ReadInput(lastTick - (ticks - 1 - i) * DragSimulation.TickSeconds);
                 _throttle = (float)drive.Throttle;
                 Session.Tick(drive, brake);
                 _rival.Tick();
-                _shiftUp = _shiftDown = false;
             }
             Present();
         }
 
-        private (DriveInput, bool) ReadInput()
+        private (DriveInput, bool) ReadInput(double tickTime)
         {
             if (InputOverride != null) return InputOverride();
-            var spec = vehicle;
-            bool auto = GameSession.Garage.Data.automaticShift && Session.Phase == RacePhase.Running
-                && !Session.Simulation.IsShifting && Session.Simulation.EngineRpm >= spec.redlineRpm;
-            return (new DriveInput { Throttle = _input.Throttle, ShiftUp = _shiftUp || auto, ShiftDown = _shiftDown }, _input.Brake);
+            var (drive, brake) = _input.Timeline.Sample(tickTime);
+            drive.ShiftUp |= GameSession.Garage.Data.automaticShift && Session.Phase == RacePhase.Running
+                && !Session.Simulation.IsShifting && Session.Simulation.EngineRpm >= vehicle.redlineRpm;
+            return (drive, brake);
         }
 
         private void Present()
@@ -249,10 +248,10 @@ namespace Revkora.UI
             _torque = UiFactory.Text(dash, "Torque", new Rect(0.78f, 0.08f, 0.18f, 0.3f), 24, Brand.Ice, TextAlignmentOptions.MidlineRight);
 
             _touch = UiFactory.Child(ui, "Touch", new Rect(0, 0, 1, 1)).gameObject;
-            UiFactory.Hold(_touch.transform, "Brake", new Rect(0.02f, 0.04f, 0.12f, 0.2f), Strings.Get("brake"), v => _input.TouchBrake = v);
-            UiFactory.Hold(_touch.transform, "Throttle", new Rect(0.86f, 0.04f, 0.12f, 0.26f), Strings.Get("throttle"), v => _input.TouchThrottle = v);
-            UiFactory.Hold(_touch.transform, "ShiftUp", new Rect(0.75f, 0.17f, 0.09f, 0.13f), "+", v => _shiftUp |= v);
-            UiFactory.Hold(_touch.transform, "ShiftDown", new Rect(0.75f, 0.04f, 0.09f, 0.11f), "-", v => _shiftDown |= v);
+            UiFactory.Hold(_touch.transform, "Brake", new Rect(0.02f, 0.04f, 0.12f, 0.2f), Strings.Get("brake"), (v, t) => _input.TouchBrake(v > 0, t));
+            UiFactory.Hold(_touch.transform, "Throttle", new Rect(0.86f, 0.04f, 0.12f, 0.36f), Strings.Get("throttle"), _input.TouchThrottle, true);
+            UiFactory.Hold(_touch.transform, "ShiftUp", new Rect(0.75f, 0.17f, 0.09f, 0.13f), "+", (v, t) => { if (v > 0) _input.Timeline.Shift(t, true); });
+            UiFactory.Hold(_touch.transform, "ShiftDown", new Rect(0.75f, 0.04f, 0.09f, 0.11f), "-", (v, t) => { if (v > 0) _input.Timeline.Shift(t, false); });
 
             var startLabel = UiFactory.Button(ui, "Start", new Rect(0.4f, 0.4f, 0.2f, 0.12f), BeginCountdown, true);
             startLabel.text = Strings.Get("start");

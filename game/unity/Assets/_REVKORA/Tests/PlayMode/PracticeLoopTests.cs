@@ -49,10 +49,13 @@ namespace Revkora.Tests.PlayMode
             Assert.NotNull(GameObject.Find("GarageUI"));
         }
 
-        private static void Touch(string button, int finger, bool down)
+        private static void Touch(string button, int finger, bool down, float height = 0.9f)
         {
             var go = GameObject.Find(button);
             var e = new PointerEventData(EventSystem.current) { pointerId = finger };
+            var corners = new Vector3[4];
+            ((RectTransform)go.transform).GetWorldCorners(corners);
+            e.position = new Vector2((corners[0].x + corners[2].x) / 2, Mathf.Lerp(corners[0].y, corners[1].y, height));
             if (down) ExecuteEvents.Execute(go, e, ExecuteEvents.pointerDownHandler);
             else ExecuteEvents.Execute(go, e, ExecuteEvents.pointerUpHandler);
         }
@@ -72,6 +75,10 @@ namespace Revkora.Tests.PlayMode
             var strip = Object.FindFirstObjectByType<StripController>();
             var sim = strip.Session.Simulation;
             Touch("Brake", 1, true);
+            Touch("Throttle", 2, true, 0.28f * HoldButton.FullTravelHeight);
+            yield return new WaitForSecondsRealtime(1.5f);
+            Assert.AreEqual(2500, sim.EngineRpm, 250);
+            Touch("Throttle", 2, false);
             Touch("Throttle", 2, true);
             strip.BeginCountdown();
             if (strip.Paused) strip.SetPaused(false);

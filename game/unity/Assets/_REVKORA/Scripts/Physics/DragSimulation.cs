@@ -80,7 +80,8 @@ namespace Revkora.Physics
             {
                 double tau = rpm > target ? _spec.ClutchReleaseSeconds : _spec.ClutchSpoolSeconds;
                 nextRpm = rpm + (target - rpm) * Math.Min(1, dt / tau);
-                clutchTorque = Math.Max(0, EngineTorqueNm
+                // The clutch is open during a shift, so stored engine energy must not reach the wheels.
+                clutchTorque = IsShifting ? 0 : Math.Max(0, EngineTorqueNm
                     - _spec.EngineInertiaKgM2 * (nextRpm - rpm) * Units.RpmToRadPerSec / dt);
             }
             double demand = clutchTorque * ratio * _spec.DrivetrainEfficiency / _spec.TireRadiusM;
